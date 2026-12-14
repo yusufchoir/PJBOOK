@@ -1,5 +1,6 @@
 const paymentService = require('../services/paymentService');
 const duitkuService = require('../services/duitkuService');
+const xenditService = require('../services/xenditService');
 const db = require('../db');
 const { ROLES, isPaymentSimulationEnabled } = require('../config/constants');
 
@@ -232,9 +233,14 @@ class PaymentController {
   async getDuitkuSettings(_req, res, next) {
     try {
       await duitkuService.loadFromDb(db);
+      await paymentService.loadProviderFromDb(db);
       res.json({
         success: true,
-        data: duitkuService.getAdminSettings()
+        data: {
+          ...duitkuService.getAdminSettings(),
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
       });
     } catch (err) {
       next(err);
@@ -247,10 +253,17 @@ class PaymentController {
   async updateDuitkuSettings(req, res, next) {
     try {
       const saved = await duitkuService.saveSettings(db, req.body || {});
+      if (req.body?.provider_preference) {
+        await paymentService.setActiveProvider(db, req.body.provider_preference);
+      }
       res.json({
         success: true,
         message: 'Pengaturan Payment Gateway Duitku berhasil disimpan.',
-        data: saved
+        data: {
+          ...saved,
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
       });
     } catch (err) {
       next(err);
@@ -273,6 +286,142 @@ class PaymentController {
         success: false,
         ok: false,
         message: `Gagal menghubungi server Duitku: ${err.message}`
+      });
+    }
+  }
+
+  /**
+   * Callback Resmi dari Xendit Invoice Webhook (diverifikasi via header x-callback-token)
+   */
+  async xenditCallback(req, res, next) {
+    try {
+      await xenditService.loadFromDb(db);
+      const callbackToken = req.headers['x-callback-token'];
+      if (!xenditService.verifyCallbackToken(callbackToken)) {
+        return res.status(401).json({
+          success: false,
+          message: 'Callback token Xendit (x-callback-token) tidak valid.'
+        });
+      }
+
+      const { id, external_id, status, amount, payment_method, payment_channel } = req.body || {};
+      console.log('[XENDIT CALLBACK RECEIVED]', {
+        id,
+        external_id,
+        status,
+        amount,
+        payment_method,
+        payment_channel
+      });
+
+      const normalizedStatus = String(status || '').toUpperCase();
+      if (normalizedStatus !== 'PAID' && normalizedStatus !== 'SETTLED') {
+        return res.status(200).json({
+          success: true,
+          ignored: true,
+          message: `Callback Xendit diterima dengan status=${status} (belum lunas).`
+        });
+      }
+
+      let payment = external_id ? await db.payments.findByBookingId(external_id) : null;
+      if (!payment && id) {
+        payment = await db.payments.findByVaNumber(id);
+      }
+      if (!payment) {
+        return res.status(404).json({
+          success: false,
+          message: `Data pembayaran tidak ditemukan untuk order ${external_id || id}.`
+        });
+      }
+
+      const result = await paymentService.processPaymentSuccess(
+        payment.id,
+        id || `XENDIT-${Date.now()}`
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: 'Callback Xendit berhasil diproses. Booking CONFIRMED dan Tiket QR & PIN aktif.',
+        data: {
+          booking_id: result.booking.id,
+          ticket_id: result.ticket?.id || null,
+          xendit_invoice_id: id || null
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Status Konfigurasi Xendit (Aman — tanpa Secret Key)
+   */
+  async getXenditConfig(_req, res) {
+    res.json({
+      success: true,
+      data: xenditService.getPublicStatus()
+    });
+  }
+
+  /**
+   * Ambil Pengaturan Xendit untuk Super Admin (Secret Key & Callback Token dimasking)
+   */
+  async getXenditSettings(_req, res, next) {
+    try {
+      await xenditService.loadFromDb(db);
+      await paymentService.loadProviderFromDb(db);
+      res.json({
+        success: true,
+        data: {
+          ...xenditService.getAdminSettings(),
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Simpan Pengaturan Xendit dari Dashboard Super Admin
+   */
+  async updateXenditSettings(req, res, next) {
+    try {
+      const saved = await xenditService.saveSettings(db, req.body || {});
+      if (req.body?.provider_preference) {
+        await paymentService.setActiveProvider(db, req.body.provider_preference);
+      }
+      res.json({
+        success: true,
+        message: 'Pengaturan Payment Gateway Xendit berhasil disimpan.',
+        data: {
+          ...saved,
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Tes Koneksi Kredensial Xendit langsung ke API Xendit
+   */
+  async testXenditConnection(_req, res) {
+    try {
+      await xenditService.loadFromDb(db);
+      const result = await xenditService.testConnection();
+      res.json({
+        success: result.ok,
+        ...result
+      });
+    } catch (err) {
+      res.json({
+        success: false,
+        ok: false,
+        message: `Gagal menghubungi server Xendit: ${err.message}`
       });
     }
   }
@@ -312,6 +461,22 @@ class PaymentController {
           }
         } catch (syncErr) {
           console.warn('[DUITKU Status Sync Notice]', syncErr.message);
+        }
+      }
+
+      // Jika Xendit aktif dan status masih UNPAID, cek langsung ke Xendit Invoice API
+      if (payment.status !== 'PAID' && payment.va_bank === 'XENDIT_INVOICE' && xenditService.isConfigured()) {
+        try {
+          const xStatus = await xenditService.getInvoiceStatus(payment.va_number);
+          if (xStatus && xStatus.isPaid) {
+            const paidResult = await paymentService.processPaymentSuccess(
+              payment.id,
+              xStatus.id || `XENDIT-SYNC-${Date.now()}`
+            );
+            payment = paidResult.payment;
+          }
+        } catch (syncErr) {
+          console.warn('[XENDIT Status Sync Notice]', syncErr.message);
         }
       }
 

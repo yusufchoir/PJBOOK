@@ -3,12 +3,58 @@ const db = require('../db');
 const ticketService = require('./ticketService');
 const notificationService = require('./notificationService');
 const duitkuService = require('./duitkuService');
+const xenditService = require('./xenditService');
 const { SETTINGS } = require('../config/constants');
 
 const DUMMY_QRIS_STATIC =
   '00020101021126580014ID.CO.QRIS.WWW0215ID10202600000010303UME5204739453033605802ID5914PJBOOKING DEMO6007JAKARTA61051011063040000';
 
 class PaymentService {
+  constructor() {
+    this._providerPreference = null;
+  }
+
+  async loadProviderFromDb(dbRef) {
+    try {
+      if (dbRef?.settings?.get) {
+        const saved = await dbRef.settings.get('payment_gateway_active');
+        if (typeof saved === 'string' && saved.trim()) {
+          this._providerPreference = saved.trim().toUpperCase();
+        }
+      }
+    } catch (err) {
+      console.warn('[Payment] Gagal memuat preferensi provider:', err.message);
+    }
+    return this.getActiveProvider();
+  }
+
+  async setActiveProvider(dbRef, provider) {
+    const normalized = String(provider || 'AUTO').trim().toUpperCase();
+    const valid = ['AUTO', 'DUITKU', 'XENDIT', 'SIMULATION'].includes(normalized) ? normalized : 'AUTO';
+    if (dbRef?.settings?.set) {
+      await dbRef.settings.set('payment_gateway_active', valid);
+    }
+    this._providerPreference = valid;
+    return valid;
+  }
+
+  getProviderPreference() {
+    const raw = this._providerPreference || process.env.PAYMENT_PROVIDER || 'AUTO';
+    const normalized = String(raw).trim().toUpperCase();
+    return ['AUTO', 'DUITKU', 'XENDIT', 'SIMULATION'].includes(normalized) ? normalized : 'AUTO';
+  }
+
+  getActiveProvider() {
+    const pref = this.getProviderPreference();
+    if (pref === 'SIMULATION') return 'SIMULATION';
+    if (pref === 'XENDIT') return xenditService.isConfigured() ? 'XENDIT' : 'SIMULATION';
+    if (pref === 'DUITKU') return duitkuService.isConfigured() ? 'DUITKU' : 'SIMULATION';
+    // AUTO: pilih yang sudah terkonfigurasi
+    if (duitkuService.isConfigured()) return 'DUITKU';
+    if (xenditService.isConfigured()) return 'XENDIT';
+    return 'SIMULATION';
+  }
+
   computeCRC16(str) {
     let crc = 0xFFFF;
     for (let i = 0; i < str.length; i++) {
@@ -60,17 +106,39 @@ class PaymentService {
     const expiredAt = new Date(Date.now() + SETTINGS.VA_EXPIRY_MINUTES * 60000).toISOString();
 
     let paymentProvider = 'SIMULATION';
-    let duitkuEnv = null;
-    let duitkuReference = null;
+    let gatewayEnv = null;
+    let gatewayReference = null;
     let paymentUrl = null;
     let qrisPayload = null;
 
-    if (duitkuService.isConfigured()) {
+    const chosenProvider = this.getActiveProvider();
+
+    if (chosenProvider === 'XENDIT' && xenditService.isConfigured()) {
+      try {
+        const xenditRes = await xenditService.createInvoice(booking, SETTINGS.VA_EXPIRY_MINUTES);
+        paymentProvider = 'XENDIT';
+        gatewayEnv = xenditRes.env;
+        gatewayReference = xenditRes.invoiceId;
+        paymentUrl = xenditRes.invoiceUrl || null;
+        if (xenditRes.invoiceId) {
+          paymentRef = xenditRes.invoiceId;
+        }
+        if (xenditRes.invoiceUrl) {
+          qrisPayload = xenditRes.invoiceUrl;
+        }
+        console.log(`[XENDIT ${xenditRes.env.toUpperCase()}] Invoice dibuat: order=${booking.id} id=${xenditRes.invoiceId}`);
+      } catch (err) {
+        console.error('[XENDIT Invoice Error]', err.message);
+        if (process.env.XENDIT_STRICT === 'true') {
+          throw err;
+        }
+      }
+    } else if (chosenProvider === 'DUITKU' && duitkuService.isConfigured()) {
       try {
         const duitkuRes = await duitkuService.createTransaction(booking, SETTINGS.VA_EXPIRY_MINUTES);
         paymentProvider = 'DUITKU';
-        duitkuEnv = duitkuRes.env;
-        duitkuReference = duitkuRes.reference;
+        gatewayEnv = duitkuRes.env;
+        gatewayReference = duitkuRes.reference;
         paymentUrl = duitkuRes.paymentUrl || null;
         if (duitkuRes.reference) {
           paymentRef = duitkuRes.reference;
@@ -87,11 +155,15 @@ class PaymentService {
       }
     }
 
+    const vaBank = paymentProvider === 'XENDIT'
+      ? 'XENDIT_INVOICE'
+      : (paymentProvider === 'DUITKU' ? 'DUITKU_QRIS' : 'QRIS');
+
     const payment = await db.payments.create({
       id: `PAY-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 90)}`,
       booking_id: booking.id,
-      payment_method: 'QRIS',
-      va_bank: paymentProvider === 'DUITKU' ? 'DUITKU_QRIS' : 'QRIS',
+      payment_method: paymentProvider === 'XENDIT' ? 'XENDIT' : 'QRIS',
+      va_bank: vaBank,
       va_number: paymentRef,
       amount: booking.total_price,
       expired_at: expiredAt,
@@ -118,12 +190,14 @@ class PaymentService {
     return {
       ...payment,
       payment_provider: paymentProvider,
-      duitku_env: duitkuEnv,
-      duitku_reference: duitkuReference,
+      duitku_env: paymentProvider === 'DUITKU' ? gatewayEnv : null,
+      duitku_reference: paymentProvider === 'DUITKU' ? gatewayReference : null,
+      xendit_env: paymentProvider === 'XENDIT' ? gatewayEnv : null,
+      xendit_invoice_id: paymentProvider === 'XENDIT' ? gatewayReference : null,
       payment_url: paymentUrl,
       qris_qr_url: qrisQrUrl,
       qris_payload: qrisPayload,
-      is_dynamic_qris: Boolean(qrisQrUrl)
+      is_dynamic_qris: paymentProvider !== 'XENDIT' && Boolean(qrisQrUrl)
     };
   }
 

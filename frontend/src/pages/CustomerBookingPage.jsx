@@ -596,7 +596,9 @@ export default function CustomerBookingPage({
                   textAlign: 'center'
                 }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f2942', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
-                    {bookingResult.payment.payment_provider === 'DUITKU'
+                    {bookingResult.payment.payment_provider === 'XENDIT'
+                      ? `XENDIT PAYMENT GATEWAY (${String(bookingResult.payment.xendit_env || 'SANDBOX').toUpperCase()})`
+                      : bookingResult.payment.payment_provider === 'DUITKU'
                       ? `QRIS • DUITKU PAYMENT GATEWAY (${String(bookingResult.payment.duitku_env || 'SANDBOX').toUpperCase()})`
                       : 'QRIS • PJBOOKING (DUMMY / SIMULASI)'}
                   </div>
@@ -614,7 +616,9 @@ export default function CustomerBookingPage({
                         className="btn btn-primary btn-sm"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}
                       >
-                        Buka Halaman Pembayaran Duitku →
+                        {bookingResult.payment.payment_provider === 'XENDIT'
+                          ? 'Buka Halaman Pembayaran Xendit →'
+                          : 'Buka Halaman Pembayaran Duitku →'}
                       </a>
                     </div>
                   )}

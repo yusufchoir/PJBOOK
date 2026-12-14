@@ -24,6 +24,10 @@ export default function SettingsTab({
   handleDeleteUser
 }) {
   const defaultOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://pjbook.maudynetwork.id';
+  const [pgTab, setPgTab] = useState('DUITKU'); // 'DUITKU' | 'XENDIT'
+  const [providerPref, setProviderPref] = useState('AUTO');
+  const [activeProvider, setActiveProvider] = useState('SIMULATION');
+
   const [duitkuForm, setDuitkuForm] = useState({
     enabled: true,
     env: 'sandbox',
@@ -44,13 +48,40 @@ export default function SettingsTab({
   const [duitkuMsg, setDuitkuMsg] = useState(null); // { type: 'success'|'error', text: string }
   const [copiedCallback, setCopiedCallback] = useState(false);
 
+  const [xenditForm, setXenditForm] = useState({
+    enabled: true,
+    secret_key: '',
+    callback_token: '',
+    success_redirect_url: defaultOrigin,
+    failure_redirect_url: defaultOrigin
+  });
+  const [xenditMeta, setXenditMeta] = useState({
+    configured: false,
+    env: 'sandbox',
+    has_secret_key: false,
+    secret_key_masked: '',
+    has_callback_token: false,
+    callback_token_masked: '',
+    callback_url: `${defaultOrigin}/api/payments/xendit/callback`,
+    source: 'none'
+  });
+  const [savingXendit, setSavingXendit] = useState(false);
+  const [testingXendit, setTestingXendit] = useState(false);
+  const [xenditMsg, setXenditMsg] = useState(null);
+  const [copiedXenditCb, setCopiedXenditCb] = useState(false);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const res = await api.getDuitkuSettings();
-        if (active && res?.success && res.data) {
-          const d = res.data;
+        const [dRes, xRes] = await Promise.all([
+          api.getDuitkuSettings().catch(() => null),
+          api.getXenditSettings().catch(() => null)
+        ]);
+        if (active && dRes?.success && dRes.data) {
+          const d = dRes.data;
+          if (d.provider_preference) setProviderPref(d.provider_preference);
+          if (d.active_provider) setActiveProvider(d.active_provider);
           setDuitkuForm({
             enabled: d.enabled !== undefined ? Boolean(d.enabled) : true,
             env: d.env || 'sandbox',
@@ -71,6 +102,34 @@ export default function SettingsTab({
             source: d.source || 'none'
           });
         }
+        if (active && xRes?.success && xRes.data) {
+          const x = xRes.data;
+          if (x.provider_preference) setProviderPref(x.provider_preference);
+          if (x.active_provider) setActiveProvider(x.active_provider);
+          setXenditForm({
+            enabled: x.enabled !== undefined ? Boolean(x.enabled) : true,
+            secret_key: '',
+            callback_token: '',
+            success_redirect_url: x.success_redirect_url && !x.success_redirect_url.includes('localhost')
+              ? x.success_redirect_url
+              : defaultOrigin,
+            failure_redirect_url: x.failure_redirect_url && !x.failure_redirect_url.includes('localhost')
+              ? x.failure_redirect_url
+              : defaultOrigin
+          });
+          setXenditMeta({
+            configured: Boolean(x.configured),
+            env: x.env || 'sandbox',
+            has_secret_key: Boolean(x.has_secret_key),
+            secret_key_masked: x.secret_key_masked || '',
+            has_callback_token: Boolean(x.has_callback_token),
+            callback_token_masked: x.callback_token_masked || '',
+            callback_url: x.callback_url && !x.callback_url.includes('localhost')
+              ? x.callback_url
+              : `${defaultOrigin}/api/payments/xendit/callback`,
+            source: x.source || 'none'
+          });
+        }
       } catch (_) {}
     })();
     return () => { active = false; };
@@ -81,9 +140,11 @@ export default function SettingsTab({
     setSavingDuitku(true);
     setDuitkuMsg(null);
     try {
-      const res = await api.updateDuitkuSettings(duitkuForm);
+      const res = await api.updateDuitkuSettings({ ...duitkuForm, provider_preference: providerPref });
       if (res?.success && res.data) {
         const d = res.data;
+        if (d.provider_preference) setProviderPref(d.provider_preference);
+        if (d.active_provider) setActiveProvider(d.active_provider);
         setDuitkuForm(prev => ({
           ...prev,
           enabled: Boolean(d.enabled),
@@ -111,6 +172,45 @@ export default function SettingsTab({
     }
   };
 
+  const handleSaveXendit = async (e) => {
+    e.preventDefault();
+    setSavingXendit(true);
+    setXenditMsg(null);
+    try {
+      const res = await api.updateXenditSettings({ ...xenditForm, provider_preference: providerPref });
+      if (res?.success && res.data) {
+        const x = res.data;
+        if (x.provider_preference) setProviderPref(x.provider_preference);
+        if (x.active_provider) setActiveProvider(x.active_provider);
+        setXenditForm(prev => ({
+          ...prev,
+          enabled: Boolean(x.enabled),
+          secret_key: '',
+          callback_token: '',
+          success_redirect_url: x.success_redirect_url || prev.success_redirect_url,
+          failure_redirect_url: x.failure_redirect_url || prev.failure_redirect_url
+        }));
+        setXenditMeta(prev => ({
+          ...prev,
+          configured: Boolean(x.configured),
+          env: x.env || 'sandbox',
+          has_secret_key: Boolean(x.has_secret_key),
+          secret_key_masked: x.secret_key_masked || '',
+          has_callback_token: Boolean(x.has_callback_token),
+          callback_token_masked: x.callback_token_masked || '',
+          source: x.source || 'database'
+        }));
+        setXenditMsg({ type: 'success', text: res.message || 'Pengaturan Xendit berhasil disimpan.' });
+      } else {
+        setXenditMsg({ type: 'error', text: res?.message || 'Gagal menyimpan pengaturan Xendit.' });
+      }
+    } catch (err) {
+      setXenditMsg({ type: 'error', text: 'Gagal terhubung ke server saat menyimpan pengaturan Xendit.' });
+    } finally {
+      setSavingXendit(false);
+    }
+  };
+
   const handleTestDuitku = async () => {
     setTestingDuitku(true);
     setDuitkuMsg(null);
@@ -127,6 +227,22 @@ export default function SettingsTab({
     }
   };
 
+  const handleTestXendit = async () => {
+    setTestingXendit(true);
+    setXenditMsg(null);
+    try {
+      const res = await api.testXenditConnection();
+      setXenditMsg({
+        type: res?.success ? 'success' : 'error',
+        text: res?.message || (res?.success ? 'Koneksi Xendit berhasil.' : 'Koneksi Xendit gagal.')
+      });
+    } catch (err) {
+      setXenditMsg({ type: 'error', text: 'Gagal menghubungi server untuk tes koneksi Xendit.' });
+    } finally {
+      setTestingXendit(false);
+    }
+  };
+
   const handleCopyCallback = () => {
     if (!duitkuForm.callback_url) return;
     navigator.clipboard?.writeText(duitkuForm.callback_url);
@@ -134,9 +250,16 @@ export default function SettingsTab({
     setTimeout(() => setCopiedCallback(false), 1800);
   };
 
+  const handleCopyXenditCallback = () => {
+    if (!xenditMeta.callback_url) return;
+    navigator.clipboard?.writeText(xenditMeta.callback_url);
+    setCopiedXenditCb(true);
+    setTimeout(() => setCopiedXenditCb(false), 1800);
+  };
+
   return (
 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
-  {/* PENGATURAN PAYMENT GATEWAY DUITKU.COM */}
+  {/* PENGATURAN PAYMENT GATEWAY (DUITKU.COM & XENDIT) */}
   <div style={{
     background: '#ffffff',
     borderRadius: '16px',
@@ -160,28 +283,98 @@ export default function SettingsTab({
         </div>
         <div>
           <h2 style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
-            Pengaturan Payment Gateway Duitku.com
+            Pengaturan Payment Gateway (Duitku.com &amp; Xendit)
           </h2>
           <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '0.15rem' }}>
-            Konfigurasi API V2 Inquiry &amp; Callback otomatis (QRIS / Virtual Account / E-Wallet).
+            Pilih provider aktif dan konfigurasikan API Key serta Webhook Callback otomatis.
           </div>
         </div>
       </div>
-      <span style={{
-        fontSize: '0.72rem',
-        fontWeight: 800,
-        padding: '4px 10px',
-        borderRadius: '999px',
-        background: duitkuMeta.configured ? '#ecfdf5' : '#fffbeb',
-        color: duitkuMeta.configured ? '#047857' : '#b45309',
-        border: `1px solid ${duitkuMeta.configured ? '#a7f3d0' : '#fde68a'}`
-      }}>
-        {duitkuMeta.configured
-          ? `● AKTIF (${String(duitkuForm.env || 'sandbox').toUpperCase()})`
-          : '● BELUM DIKONFIGURASI (MODE QRIS DUMMY)'}
-      </span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <select
+          value={providerPref}
+          onChange={(e) => setProviderPref(e.target.value)}
+          title="Pilih Payment Gateway yang digunakan saat checkout"
+          style={{
+            padding: '0.38rem 0.65rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            background: '#f8fafc',
+            fontSize: '0.76rem',
+            fontWeight: 700,
+            color: '#0f172a',
+            cursor: 'pointer'
+          }}
+        >
+          <option value="AUTO">Provider: Otomatis (Prioritas Terkonfigurasi)</option>
+          <option value="DUITKU">Provider: Duitku.com</option>
+          <option value="XENDIT">Provider: Xendit</option>
+          <option value="SIMULATION">Provider: Mode QRIS Dummy</option>
+        </select>
+        <span style={{
+          fontSize: '0.72rem',
+          fontWeight: 800,
+          padding: '4px 10px',
+          borderRadius: '999px',
+          background: activeProvider !== 'SIMULATION' ? '#ecfdf5' : '#fffbeb',
+          color: activeProvider !== 'SIMULATION' ? '#047857' : '#b45309',
+          border: `1px solid ${activeProvider !== 'SIMULATION' ? '#a7f3d0' : '#fde68a'}`
+        }}>
+          {activeProvider === 'XENDIT'
+            ? `● AKTIF: XENDIT (${String(xenditMeta.env || 'sandbox').toUpperCase()})`
+            : activeProvider === 'DUITKU'
+            ? `● AKTIF: DUITKU (${String(duitkuForm.env || 'sandbox').toUpperCase()})`
+            : '● MODE QRIS DUMMY'}
+        </span>
+      </div>
     </div>
 
+    {/* Tab Switcher: Duitku.com | Xendit */}
+    <div style={{
+      display: 'inline-flex',
+      background: '#f1f5f9',
+      padding: '4px',
+      borderRadius: '10px',
+      border: '1px solid #e2e8f0',
+      marginBottom: '1rem',
+      gap: '4px'
+    }}>
+      <button
+        type="button"
+        onClick={() => setPgTab('DUITKU')}
+        style={{
+          padding: '0.45rem 1rem',
+          borderRadius: '7px',
+          border: 'none',
+          background: pgTab === 'DUITKU' ? '#12233d' : 'transparent',
+          color: pgTab === 'DUITKU' ? '#ffffff' : '#475569',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          cursor: 'pointer'
+        }}
+      >
+        Duitku.com {duitkuMeta.configured ? '✓' : ''}
+      </button>
+      <button
+        type="button"
+        onClick={() => setPgTab('XENDIT')}
+        style={{
+          padding: '0.45rem 1rem',
+          borderRadius: '7px',
+          border: 'none',
+          background: pgTab === 'XENDIT' ? '#12233d' : 'transparent',
+          color: pgTab === 'XENDIT' ? '#ffffff' : '#475569',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          cursor: 'pointer'
+        }}
+      >
+        Xendit (Invoice API) {xenditMeta.configured ? '✓' : ''}
+      </button>
+    </div>
+
+    {pgTab === 'DUITKU' && (
+    <>
     {duitkuMsg && (
       <div style={{
         padding: '0.75rem 1rem',
@@ -354,6 +547,178 @@ export default function SettingsTab({
         </div>
       </div>
     </form>
+    </>
+    )}
+
+    {pgTab === 'XENDIT' && (
+    <>
+    {xenditMsg && (
+      <div style={{
+        padding: '0.75rem 1rem',
+        borderRadius: '10px',
+        marginBottom: '1rem',
+        fontSize: '0.82rem',
+        fontWeight: 600,
+        background: xenditMsg.type === 'success' ? '#f0fdf4' : '#fef2f2',
+        color: xenditMsg.type === 'success' ? '#166534' : '#b91c1c',
+        border: `1px solid ${xenditMsg.type === 'success' ? '#bbf7d0' : '#fecaca'}`
+      }}>
+        {xenditMsg.text}
+      </div>
+    )}
+
+    <form onSubmit={handleSaveXendit} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      <label style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '0.55rem',
+        fontSize: '0.84rem',
+        fontWeight: 600,
+        color: '#0f172a',
+        cursor: 'pointer',
+        width: 'fit-content'
+      }}>
+        <input
+          type="checkbox"
+          checked={xenditForm.enabled}
+          onChange={(e) => setXenditForm(prev => ({ ...prev, enabled: e.target.checked }))}
+          style={{ width: '16px', height: '16px', accentColor: '#0f766e' }}
+        />
+        Aktifkan Pembayaran Otomatis Xendit (Invoice API v2 — QRIS, Virtual Account, E-Wallet)
+      </label>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '0.85rem' }}>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>SECRET API KEY XENDIT *</label>
+          <input
+            type="password"
+            placeholder={xenditMeta.has_secret_key ? `Tersimpan (${xenditMeta.secret_key_masked}) — kosongkan jika tetap` : 'xnd_development_... atau xnd_production_...'}
+            value={xenditForm.secret_key}
+            onChange={(e) => setXenditForm(prev => ({ ...prev, secret_key: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+          <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '0.2rem' }}>
+            Mode Test/Live otomatis terdeteksi dari prefix key (<code>xnd_development_</code> vs <code>xnd_production_</code>).
+          </div>
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>CALLBACK VERIFICATION TOKEN *</label>
+          <input
+            type="password"
+            placeholder={xenditMeta.has_callback_token ? `Tersimpan (${xenditMeta.callback_token_masked}) — kosongkan jika tetap` : 'Salin dari Dashboard Xendit → Settings → Webhooks'}
+            value={xenditForm.callback_token}
+            onChange={(e) => setXenditForm(prev => ({ ...prev, callback_token: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+          <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '0.2rem' }}>
+            Digunakan untuk memverifikasi header <code>x-callback-token</code> dari Xendit.
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>WEBHOOK CALLBACK URL (TEMPEL DI DASHBOARD XENDIT → INVOICES PAID)</label>
+        <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.25rem' }}>
+          <input
+            type="text"
+            readOnly
+            value={xenditMeta.callback_url}
+            style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#334155' }}
+          />
+          <button
+            type="button"
+            onClick={handleCopyXenditCallback}
+            title="Salin Webhook URL Xendit"
+            style={{
+              padding: '0 0.75rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#f8fafc',
+              color: '#334155',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              fontSize: '0.76rem',
+              fontWeight: 600
+            }}
+          >
+            {copiedXenditCb ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
+            {copiedXenditCb ? 'Disalin' : 'Salin'}
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '0.85rem' }}>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>SUCCESS REDIRECT URL</label>
+          <input
+            type="url"
+            value={xenditForm.success_redirect_url}
+            onChange={(e) => setXenditForm(prev => ({ ...prev, success_redirect_url: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', fontFamily: 'monospace', boxSizing: 'border-box' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>FAILURE REDIRECT URL</label>
+          <input
+            type="url"
+            value={xenditForm.failure_redirect_url}
+            onChange={(e) => setXenditForm(prev => ({ ...prev, failure_redirect_url: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', fontFamily: 'monospace', boxSizing: 'border-box' }}
+          />
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem', paddingTop: '0.25rem' }}>
+        <div style={{ fontSize: '0.73rem', color: '#64748b' }}>
+          Sumber aktif: <strong>{xenditMeta.source === 'database' ? 'Database (Disimpan via Dashboard)' : xenditMeta.source === 'env' ? 'Environment Variable (.env / Coolify)' : 'Belum diatur'}</strong>
+        </div>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleTestXendit}
+            disabled={testingXendit || savingXendit}
+            style={{
+              padding: '0.55rem 0.95rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: testingXendit ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+          >
+            <Wifi size={14} /> {testingXendit ? 'Menguji...' : 'Tes Koneksi Xendit'}
+          </button>
+          <button
+            type="submit"
+            disabled={savingXendit}
+            style={{
+              padding: '0.55rem 1.1rem',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#0f766e',
+              color: '#ffffff',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: savingXendit ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+          >
+            <Save size={14} /> {savingXendit ? 'Menyimpan...' : 'Simpan Pengaturan Xendit'}
+          </button>
+        </div>
+      </div>
+    </form>
+    </>
+    )}
   </div>
   <div style={{
     background: '#ffffff',

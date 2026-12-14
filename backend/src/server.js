@@ -6,6 +6,8 @@ const app = require('./app');
 const hikvisionService = require('./services/hikvisionService');
 const reminderService = require('./services/reminderService');
 const duitkuService = require('./services/duitkuService');
+const xenditService = require('./services/xenditService');
+const paymentService = require('./services/paymentService');
 
 const CUSTOMER_PORT = Number(process.env.PORT) || 5050;
 const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 5051;
@@ -24,6 +26,8 @@ async function start() {
   try {
     const dbStatus = await db.init();
     await duitkuService.loadFromDb(db);
+    await xenditService.loadFromDb(db);
+    await paymentService.loadProviderFromDb(db);
 
     customerServer.listen(CUSTOMER_PORT, () => {
       console.log(`\n==================================================================`);
@@ -39,7 +43,7 @@ async function start() {
       console.log(`👑 Portal Super Admin      : http://localhost:${CUSTOMER_PORT}/superadmin`);
       console.log(`🚪 Hardware Hikvision Fisik : ${process.env.HIKVISION_IP || 'belum dikonfigurasi'} (Model: DS-K1T342MFX)`);
       console.log(`📧 Email Alarm 15 Menit     : ${process.env.SMTP_USER ? `AKTIF (${process.env.SMTP_USER})` : 'MODE SIMULASI LOG (isi SMTP_USER & SMTP_PASS di .env)'}`);
-      console.log(`💳 Payment Gateway Duitku   : ${duitkuService.isConfigured() ? `AKTIF (${duitkuService.getConfig().env.toUpperCase()} — Channel ${duitkuService.getConfig().paymentMethod})` : 'MODE QRIS DUMMY (isi DUITKU_MERCHANT_CODE & DUITKU_API_KEY di .env)'}`);
+      console.log(`💳 Payment Gateway Aktif    : ${paymentService.getActiveProvider()} | Duitku: ${duitkuService.isConfigured() ? `AKTIF (${duitkuService.getConfig().env.toUpperCase()})` : 'NONAKTIF'} | Xendit: ${xenditService.isConfigured() ? `AKTIF (${xenditService.getConfig().env.toUpperCase()})` : 'NONAKTIF'}`);
       if (process.env.NODE_ENV !== 'production') {
         console.log(`------------------------------------------------------------------`);
         console.log(`Akun Default Seed (Dev): superadmin@patrabooking.com & admin@patrabooking.com`);

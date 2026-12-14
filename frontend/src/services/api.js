@@ -222,6 +222,30 @@ export const api = {
     return res.json();
   },
 
+  async getXenditSettings() {
+    const res = await fetch(`${API_BASE}/payments/xendit/settings`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async updateXenditSettings(data) {
+    const res = await fetch(`${API_BASE}/payments/xendit/settings`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async testXenditConnection() {
+    const res = await fetch(`${API_BASE}/payments/xendit/test`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // IOT ACCESS CONTROL (HIKVISION DS-K1T342MFX ISAPI & WEBHOOK)
   async validateIoTAccess({ device_id, access_method, credential, device_key, bypass_time_window = false }) {
     const authHeaders = getAuthHeaders();

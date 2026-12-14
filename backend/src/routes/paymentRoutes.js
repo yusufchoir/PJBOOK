@@ -34,6 +34,32 @@ router.post(
   paymentController.testDuitkuConnection
 );
 
+// Callback resmi dari Xendit (diverifikasi dengan header x-callback-token)
+router.post('/xendit/callback', paymentController.xenditCallback);
+
+// Info status konfigurasi Xendit (tanpa Secret Key)
+router.get('/xendit/config', paymentController.getXenditConfig);
+
+// Pengaturan Xendit khusus Super Admin (simpan ke DB & tes koneksi)
+router.get(
+  '/xendit/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.getXenditSettings
+);
+router.put(
+  '/xendit/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.updateXenditSettings
+);
+router.post(
+  '/xendit/test',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.testXenditConnection
+);
+
 // Approval pembayaran manual oleh Admin / Super Admin
 router.post(
   '/approve-booking/:booking_id',
