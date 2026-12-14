@@ -1,0 +1,9 @@
+**/node_modules
+**/.DS_Store
+**/.env
+frontend/dist
+mobile-pjbook
+backend/tests
+.git
+*.md
+!README.md

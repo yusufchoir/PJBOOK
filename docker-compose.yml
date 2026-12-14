@@ -1,0 +1,74 @@
+# Docker Compose untuk PatraBooking - siap dipakai di Coolify
+# Coolify: New Resource -> Docker Compose -> arahkan ke repo ini.
+# Atur Domain untuk service "app" ke port 5050 (mis. https://booking.example.com:5050),
+# lalu isi environment variable di tab Environment Variables.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5050
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      DB_TYPE: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-patrabooking}
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      HIKVISION_WEBHOOK_SECRET: ${HIKVISION_WEBHOOK_SECRET:-}
+      HIKVISION_ALLOWED_IPS: ${HIKVISION_ALLOWED_IPS:-}
+      ALLOW_DEMO_LOGIN: ${ALLOW_DEMO_LOGIN:-false}
+      ALLOW_PAYMENT_SIMULATION: ${ALLOW_PAYMENT_SIMULATION:-false}
+      ALLOW_MEMORY_FALLBACK: ${ALLOW_MEMORY_FALLBACK:-false}
+      ACCESS_GRACE_BEFORE_MINUTES: ${ACCESS_GRACE_BEFORE_MINUTES:-15}
+      ACCESS_GRACE_AFTER_MINUTES: ${ACCESS_GRACE_AFTER_MINUTES:-10}
+      VA_EXPIRY_MINUTES: ${VA_EXPIRY_MINUTES:-30}
+      HIKVISION_IP: ${HIKVISION_IP:-}
+      HIKVISION_PORT: ${HIKVISION_PORT:-80}
+      HIKVISION_USER: ${HIKVISION_USER:-admin}
+      HIKVISION_PASSWORD: ${HIKVISION_PASSWORD:-}
+      HIKVISION_TIMEOUT_MS: ${HIKVISION_TIMEOUT_MS:-2500}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    expose:
+      - "5050"
+    volumes:
+      - uploads_data:/app/backend/public/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5050/api/status >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-patrabooking}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - db_data:/var/lib/mysql
+      # Dijalankan otomatis hanya saat volume database masih kosong (first run)
+      - ./database/patrabooking_phpmyadmin.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+volumes:
+  db_data:
+  uploads_data:

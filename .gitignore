@@ -1,0 +1,19 @@
+# Environment files (contains secrets)
+.env
+**/.env
+.env.local
+.env.*.local
+!.env.example
+!backend/.env.example
+
+# Dependencies & build artifacts
+node_modules/
+**/node_modules/
+frontend/dist/
+backend/public/uploads/
+
+# OS & logs
+.DS_Store
+**/.DS_Store
+*.log
+npm-debug.log*

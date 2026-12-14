@@ -1,0 +1,133 @@
+const paymentService = require('../services/paymentService');
+const db = require('../db');
+const { ROLES, isPaymentSimulationEnabled } = require('../config/constants');
+
+function isBookingOwner(booking, user) {
+  if (!booking || !user) return false;
+  if (booking.created_by_user_id != null && Number(booking.created_by_user_id) === Number(user.id)) {
+    return true;
+  }
+  if (booking.customer_email && user.email) {
+    return booking.customer_email.toLowerCase() === user.email.toLowerCase();
+  }
+  return false;
+}
+
+class PaymentController {
+  /**
+   * Webhook Otomatis dari Payment Gateway (Pembayaran Otomatis)
+   */
+  async webhook(req, res, next) {
+    try {
+      const { payment_ref, va_number, transaction_id, status } = req.body;
+      const ref = payment_ref || va_number;
+
+      console.log('[PAYMENT GATEWAY WEBHOOK RECEIVED]', { payment_ref: ref, transaction_id, status });
+
+      if (!ref) {
+        return res.status(400).json({ success: false, message: 'Referensi pembayaran (payment_ref / va_number) diperlukan.' });
+      }
+
+      if (status !== undefined && status !== null) {
+        const normalized = String(status).trim().toUpperCase();
+        if (!['PAID', 'SETTLEMENT', 'SUCCESS'].includes(normalized)) {
+          return res.status(200).json({
+            success: true,
+            ignored: true,
+            message: 'Status webhook bukan pelunasan, diabaikan.'
+          });
+        }
+      }
+
+      const result = await paymentService.processPaymentSuccess(ref, transaction_id);
+
+      res.json({
+        success: true,
+        message: 'Webhook pembayaran otomatis berhasil diproses. Tiket IoT diterbitkan dan notifikasi dikirim via Telegram.',
+        data: {
+          booking_id: result.booking.id,
+          ticket_id: result.ticket.id,
+          pin_code: result.ticket.pin_code,
+          qr_token: result.ticket.qr_token,
+          notification: result.notification
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Endpoint Simulasi Bayar Instan (Untuk Demo & Pengujian)
+   */
+  async simulatePay(req, res, next) {
+    try {
+      if (!isPaymentSimulationEnabled()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Endpoint simulasi pembayaran dinonaktifkan pada environment ini.'
+        });
+      }
+
+      const { payment_id } = req.params;
+      let payment = await db.payments.findById(payment_id);
+      if (!payment) {
+        payment = await db.payments.findByVaNumber(payment_id);
+      }
+
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Data pembayaran tidak ditemukan.' });
+      }
+
+      if (req.user && req.user.role === ROLES.CUSTOMER) {
+        const booking = await db.bookings.findById(payment.booking_id);
+        if (!isBookingOwner(booking, req.user)) {
+          return res.status(403).json({
+            success: false,
+            message: 'Akses ditolak. Anda hanya dapat menyimulasikan pembayaran booking milik Anda sendiri.'
+          });
+        }
+      }
+
+      const result = await paymentService.processPaymentSuccess(payment.id);
+
+      res.json({
+        success: true,
+        message: 'Simulasi pelunasan Pembayaran Otomatis berhasil! Notifikasi dikirim via Telegram.',
+        data: result
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Cek Status Pembayaran
+   */
+  async getStatus(req, res, next) {
+    try {
+      const { id } = req.params;
+      const payment = await db.payments.findById(id);
+
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Data pembayaran tidak ditemukan.' });
+      }
+
+      if (req.user && req.user.role === ROLES.CUSTOMER) {
+        const booking = await db.bookings.findById(payment.booking_id);
+        if (!isBookingOwner(booking, req.user)) {
+          return res.status(403).json({
+            success: false,
+            message: 'Akses ditolak. Anda tidak berhak melihat status pembayaran ini.'
+          });
+        }
+      }
+
+      res.json({ success: true, data: payment });
+    } catch (err) {
+      next(err);
+    }
+  }
+}
+
+module.exports = new PaymentController();

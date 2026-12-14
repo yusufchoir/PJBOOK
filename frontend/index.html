@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PatraBooking - Platform Pemesanan Lapangan & IoT Access Control</title>
+    <meta name="description" content="Platform booking lapangan bulutangkis, futsal, tenis terintegrasi dengan akses kontrol pintu otomatis berbasis QR Code dan PIN 6 Digit." />
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2310b981'><path d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9v-2h2v2zm0-4H9V7h2v5zm4 4h-2v-2h2v2zm0-4h-2V7h2v5z'/></svg>" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+    <script>
+      if (typeof EventSource !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        (function () {
+          var initialVersion = null;
+          var es = new EventSource('/api/dev-reload');
+          es.onmessage = function (ev) {
+            if (!initialVersion) {
+              initialVersion = ev.data;
+            } else if (ev.data && ev.data !== initialVersion) {
+              es.close();
+              window.location.reload();
+            }
+          };
+        })();
+      }
+    </script>
+  </body>
+</html>
+

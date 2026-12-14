@@ -1,0 +1,47 @@
+Bertindaklah sebagai Full-Stack Software Architect dan IoT Integration Expert. Saya ingin membangun sebuah aplikasi web dan mobile lengkap dengan sistem IoT bernama "PatraBooking", yaitu platform pemesanan lapangan olahraga (seperti bulutangkis, futsal, dll.) yang terintegrasi dengan mesin akses kontrol pintu berbasis QR Code dan PIN.
+
+Berikut adalah spesifikasi dan modul sistem yang harus dibangun secara mendetail:
+
+1. MODUL PELANGGAN & BOOKING (Frontend & Backend)
+- Halaman Registrasi & Form Booking:
+  • Input Nama Pelanggan
+  • Input Tanggal & Jam Booking
+  • Pilihan Jenis Lapangan (misal: Lapangan Bulutangkis, Futsal, dll.)
+  • Input Durasi / Lama Booking (dalam jam/sesi)
+- Sistem Pembayaran (Payment Gateway):
+  • Integrasi pembayaran yang dikhususkan menggunakan Virtual Account (VA) dari berbagai bank.
+  • Webhook otomatis untuk mendeteksi status pembayaran sukses secara real-time.
+- Generator Tiket Akses:
+  • Setelah pembayaran sukses terkonfirmasi, sistem otomatis men-generate QR Code unik dan PIN Akses (6 digit).
+  • Kode akses dikirimkan ke aplikasi/WhatsApp pelanggan dan hanya berlaku sesuai dengan jadwal tanggal & durasi booking yang dipesan.
+
+2. INTEGRASI HARDWARE IOT & KONTROL AKSES PINTU
+- Middleware / API Backend untuk IoT:
+  • Endpoint API untuk menerima request validasi dari mesin Access Control (seperti Hikvision/ZKTeco/ESP32).
+  • Logika validasi: Memeriksa apakah QR Code / PIN yang di-scan atau diketik valid, serta apakah waktu akses sesuai dengan jadwal booking aktif.
+  • Jika valid, sistem mengirimkan sinyal trigger relay untuk membuka pintu otomatis (Door Lock). Jika tidak valid, akses ditolak.
+
+3. MANAJEMEN HAK AKSES (ROLE-BASED ACCESS CONTROL / RBAC)
+Sistem memiliki 2 role utama:
+- Role ADMIN (Petugas Lokasi / Resepsionis):
+  • Hak akses terbatas untuk membantu pelanggan walk-in (melakukan booking langsung di lokasi).
+  • Melihat jadwal harian lapangan dan mencetak tiket/akses on-site.
+  • Tidak memiliki akses ke laporan keuangan atau pengaturan master sistem.
+- Role SUPER ADMIN (Pemilik / Pengelola):
+  • Akses penuh tanpa terkecuali.
+  • Kelola Master Data (tambah/edit jenis lapangan, harga sewa per jam, jam operasional).
+  • Kelola Akun Admin (tambah/hapus akun staff).
+  • Live monitoring status lapangan dan log akses IoT secara real-time.
+
+4. DASHBOARD & SISTEM REPORTING
+- Dashboard Utama:
+  • Menampilkan grafik pendapatan, tingkat okupansi (keterisian) lapangan, dan statistik booking harian secara real-time.
+- Fitur Download Report (Ekspor ke Excel / PDF):
+  • Laporan Harian (rekap transaksi dan total jam booking harian).
+  • Laporan Mingguan (analisis tren pemesanan & jam peak time).
+  • Laporan Bulanan (rekap keuangan dan performa lapangan).
+  • Laporan Tahunan (evaluasi bisnis jangka panjang).
+
+Tolong buatkan struktur database (ERD/Skema SQL), arsitektur endpoint API, serta kerangka kode (boilerplate) utama untuk membangun aplikasi PatraBooking ini.
+
+Gunakan stack Node.js/Express untuk Backend, React.js untuk Frontend Admin, dan PostgreSQL untuk Database

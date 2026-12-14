@@ -1,0 +1,71 @@
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
+const http = require('http');
+const db = require('./db');
+const app = require('./app');
+
+const CUSTOMER_PORT = Number(process.env.PORT) || 5050;
+const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 5051;
+const SUPERADMIN_PORT = Number(process.env.SUPERADMIN_PORT) || 5052;
+const ENABLE_MULTI_PORT =
+  process.env.ENABLE_MULTI_PORT === 'true' ||
+  (process.env.NODE_ENV !== 'production' && process.env.ENABLE_MULTI_PORT !== 'false');
+
+const customerServer = http.createServer(app);
+const adminServer = ENABLE_MULTI_PORT && ADMIN_PORT !== CUSTOMER_PORT ? http.createServer(app) : null;
+const superAdminServer = ENABLE_MULTI_PORT && SUPERADMIN_PORT !== CUSTOMER_PORT && SUPERADMIN_PORT !== ADMIN_PORT
+  ? http.createServer(app)
+  : null;
+
+async function start() {
+  try {
+    const dbStatus = await db.init();
+
+    customerServer.listen(CUSTOMER_PORT, () => {
+      console.log(`\n==================================================================`);
+      console.log(`🚀 PatraBooking Server Running (Port ${CUSTOMER_PORT})!`);
+      console.log(`------------------------------------------------------------------`);
+      console.log(`🗄️  Database Mode          : ${dbStatus.mode.toUpperCase()}`);
+      if (dbStatus.warning) {
+        console.log(`⚠️  Database Warning       : ${dbStatus.warning}`);
+      }
+      console.log(`🏸 Portal Customer Booking : http://localhost:${CUSTOMER_PORT}`);
+      console.log(`📱 Aplikasi Mobile PJBOOK  : http://localhost:${CUSTOMER_PORT}/pjbook`);
+      console.log(`👔 Portal Admin Kasir      : http://localhost:${CUSTOMER_PORT}/admin`);
+      console.log(`👑 Portal Super Admin      : http://localhost:${CUSTOMER_PORT}/superadmin`);
+      console.log(`🚪 Hardware Hikvision Fisik : ${process.env.HIKVISION_IP || 'belum dikonfigurasi'} (Model: DS-K1T342MFX)`);
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`------------------------------------------------------------------`);
+        console.log(`Akun Default Seed (Dev): superadmin@patrabooking.com & admin@patrabooking.com`);
+      }
+      console.log(`==================================================================\n`);
+    });
+
+    if (adminServer) {
+      adminServer.listen(ADMIN_PORT, () => {
+        console.log(`[Admin Portal] Listening on http://localhost:${ADMIN_PORT}`);
+      });
+    }
+
+    if (superAdminServer) {
+      superAdminServer.listen(SUPERADMIN_PORT, () => {
+        console.log(`[SuperAdmin Portal] Listening on http://localhost:${SUPERADMIN_PORT}`);
+      });
+    }
+  } catch (err) {
+    console.error(`[FATAL] Server gagal dimulai: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+function shutdown() {
+  customerServer.close();
+  if (adminServer) adminServer.close();
+  if (superAdminServer) superAdminServer.close();
+  db.close().finally(() => process.exit(0));
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+start();

@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "PJBOOK",
+    "slug": "pjbook",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#090d16"
+    },
+    "android": {
+      "package": "id.patra.pjbook",
+      "adaptiveIcon": {
+        "backgroundColor": "#10b981"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "id.patra.pjbook",
+      "supportsTablet": true
+    }
+  }
+}
+
