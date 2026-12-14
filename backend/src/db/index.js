@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const mysql = require('mysql2/promise');
 const { getInitialData } = require('./mockSeed');
 const { isMemoryFallbackAllowed } = require('../config/constants');
@@ -32,6 +34,32 @@ function toMysqlDateTime(val) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+async function ensureSchemaInitialized(cfg, conn) {
+  const [tables] = await conn.query("SHOW TABLES LIKE 'users'");
+  if (Array.isArray(tables) && tables.length > 0) {
+    return;
+  }
+
+  const schemaPath = path.join(__dirname, '../../../database/patrabooking_phpmyadmin.sql');
+  if (!fs.existsSync(schemaPath)) {
+    throw new Error(`File skema SQL tidak ditemukan di ${schemaPath}`);
+  }
+
+  console.log('[DB] Database masih kosong, menjalankan inisialisasi skema & seed awal...');
+  const sql = fs.readFileSync(schemaPath, 'utf8');
+  const initConn = await mysql.createConnection({
+    ...cfg,
+    multipleStatements: true,
+    connectTimeout: 10000
+  });
+  try {
+    await initConn.query(sql);
+    console.log('[DB] ✅ Inisialisasi skema & seed awal berhasil.');
+  } finally {
+    await initConn.end().catch(() => {});
+  }
+}
+
 async function initDb() {
   if (process.env.DB_TYPE === 'memory') {
     isMysqlConnected = false;
@@ -60,9 +88,13 @@ async function initDb() {
         });
 
         const conn = await mysqlPool.getConnection();
+        try {
+          await ensureSchemaInitialized(cfg, conn);
+        } finally {
+          conn.release();
+        }
         isMysqlConnected = true;
         dbWarning = null;
-        conn.release();
         console.log(`[DB] ✅ MySQL connected successfully to '${cfg.database}' on ${cfg.host}:${cfg.port}`);
         return db.getStatus();
       } catch (err) {

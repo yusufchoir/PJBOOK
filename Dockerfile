@@ -20,10 +20,11 @@ ENV NODE_ENV=production \
     PORT=5050
 WORKDIR /app
 
-# Layout harus sama dengan di repo: backend/ dan ../frontend/dist
+# Layout harus sama dengan di repo: backend/, ../frontend/dist, dan ../database/patrabooking_phpmyadmin.sql
 COPY --from=backend-deps /app/backend/node_modules ./backend/node_modules
 COPY backend/ ./backend/
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
+COPY database/patrabooking_phpmyadmin.sql ./database/patrabooking_phpmyadmin.sql
 
 # Folder upload gambar lapangan (di-mount sebagai volume)
 RUN mkdir -p /app/backend/public/uploads/courts \

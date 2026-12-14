@@ -21,7 +21,7 @@ services:
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-patrabooking}
       DB_USER: root
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:-patrabooking_mysql_2026}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       HIKVISION_WEBHOOK_SECRET: ${HIKVISION_WEBHOOK_SECRET:-}
@@ -55,19 +55,17 @@ services:
     restart: unless-stopped
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-patrabooking_mysql_2026}
       MYSQL_DATABASE: ${DB_NAME:-patrabooking}
       TZ: ${TZ:-Asia/Jakarta}
     volumes:
       - db_data:/var/lib/mysql
-      # Dijalankan otomatis hanya saat volume database masih kosong (first run)
-      - ./database/patrabooking_phpmyadmin.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 10s
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 40s
+      retries: 20
+      start_period: 30s
 
 volumes:
   db_data:
