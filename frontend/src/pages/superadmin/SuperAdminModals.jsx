@@ -25,6 +25,7 @@ export default function SuperAdminModals({
   memberForm,
   setMemberForm,
   courts,
+  iotDevices = [],
   handleSaveMember,
   selectedNotif,
   setSelectedNotif,
@@ -254,15 +255,98 @@ export default function SuperAdminModals({
             </div>
           )}
         </div>
+        {/* Menu Integrasi Device Kontrol Buka Pintu */}
         <div style={{
-          background: '#f0fdf4',
-          border: '1px solid #bbf7d0',
-          borderRadius: '8px',
-          padding: '0.55rem 0.75rem',
-          fontSize: '0.74rem',
-          color: '#166534'
+          border: '1px solid #cbd5e1',
+          borderRadius: '12px',
+          padding: '0.85rem',
+          background: '#f8fafc'
         }}>
-          ✓ Skema 1 Pintu: Lapangan ini otomatis terhubung ke <strong>1 Pintu Utama Hikvision (10.2.11.20)</strong> dengan akses <strong>QR Code Only (tanpa PIN)</strong>.
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.45rem' }}>
+            <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0f172a' }}>
+              INTEGRASI DEVICE KONTROL BUKA PINTU
+            </label>
+            <span style={{
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              background: '#e0f2fe',
+              color: '#0369a1',
+              padding: '2px 8px',
+              borderRadius: '999px'
+            }}>
+              {iotDevices.length} Device Tersedia
+            </span>
+          </div>
+          <select
+            style={{
+              width: '100%',
+              padding: '0.6rem 0.7rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.84rem',
+              fontWeight: 500
+            }}
+            value={courtForm.iot_device_id || ''}
+            onChange={(e) => setCourtForm(prev => ({ ...prev, iot_device_id: e.target.value }))}
+          >
+            <option value="">-- Tidak dihubungkan ke device pintu --</option>
+            {iotDevices.map(dev => {
+              const online = String(dev.status || '').toUpperCase() === 'ONLINE';
+              return (
+                <option key={dev.id} value={dev.id}>
+                  {dev.name} ({dev.id}) — {dev.device_type || 'ACCESS DOOR'} • {dev.ip_address || 'LAN'}:{dev.isapi_port || 80} [{online ? 'ONLINE' : 'OFFLINE'}]
+                </option>
+              );
+            })}
+            {courtForm.iot_device_id && !iotDevices.some(d => d.id === courtForm.iot_device_id) && (
+              <option value={courtForm.iot_device_id}>
+                {courtForm.iot_device_id} (Device tersimpan)
+              </option>
+            )}
+          </select>
+          {(() => {
+            const selectedDev = iotDevices.find(d => d.id === courtForm.iot_device_id);
+            if (!selectedDev) {
+              return (
+                <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.4rem' }}>
+                  Pilih perangkat access door yang sudah didaftarkan di menu Kontrol Buka Pintu (/admin).
+                </div>
+              );
+            }
+            const online = String(selectedDev.status || '').toUpperCase() === 'ONLINE';
+            return (
+              <div style={{
+                marginTop: '0.5rem',
+                padding: '0.5rem 0.7rem',
+                borderRadius: '8px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+                fontSize: '0.73rem'
+              }}>
+                <div style={{ color: '#334155' }}>
+                  <strong>{selectedDev.device_type || 'ACCESS DOOR'}</strong> • {selectedDev.model || 'Access Terminal'} • {selectedDev.ip_address || 'LAN'}:{selectedDev.isapi_port || 80} • Pintu #{selectedDev.door_no || 1}
+                </div>
+                <span style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: '6px',
+                  background: online ? '#ecfdf5' : '#fef2f2',
+                  color: online ? '#047857' : '#dc2626',
+                  border: `1px solid ${online ? '#a7f3d0' : '#fecaca'}`
+                }}>
+                  ● {online ? 'ONLINE' : 'OFFLINE'}
+                </span>
+              </div>
+            );
+          })()}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
           <button

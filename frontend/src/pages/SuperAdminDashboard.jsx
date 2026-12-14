@@ -39,6 +39,7 @@ export default function SuperAdminDashboard() {
   const [scheduleFilterMode, setScheduleFilterMode] = useState('ALL');
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
   const [iotLogs, setIotLogs] = useState([]);
+  const [iotDevices, setIotDevices] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
 
   // Reports State
@@ -112,13 +113,14 @@ export default function SuperAdminDashboard() {
   const loadAllData = async () => {
     if (!isSuperAdmin) return;
     try {
-      const [courtsRes, bookAllRes, bookDateRes, statsRes, usersRes, logsRes, membersRes, statusRes] = await Promise.all([
+      const [courtsRes, bookAllRes, bookDateRes, statsRes, usersRes, logsRes, devicesRes, membersRes, statusRes] = await Promise.all([
         api.getCourts(),
         api.getBookings(),
         api.getBookings({ date: scheduleDate }),
         api.getDashboardStats(),
         api.getUsers(),
         api.getIoTLogs(25),
+        api.getIoTDevices().catch(() => null),
         api.getMembers(),
         api.getStatus().catch(() => null)
       ]);
@@ -135,6 +137,7 @@ export default function SuperAdminDashboard() {
       if (statsRes?.success && statsRes.data) setStats(statsRes.data);
       if (usersRes?.success && Array.isArray(usersRes.data)) setStaffUsers(usersRes.data);
       if (logsRes?.success && Array.isArray(logsRes.data)) setIotLogs(logsRes.data);
+      if (devicesRes?.success && Array.isArray(devicesRes.data)) setIotDevices(devicesRes.data);
       if (membersRes?.success && Array.isArray(membersRes.data)) setMembers(membersRes.data);
     } catch (err) {
       console.error('[SuperAdmin Dashboard Load Error]', err);
@@ -267,7 +270,7 @@ export default function SuperAdminDashboard() {
       const payload = {
         ...courtForm,
         hourly_rate: Number(courtForm.hourly_rate),
-        iot_device_id: courtForm.iot_device_id || 'IOT-GATE-PADL-01',
+        iot_device_id: courtForm.iot_device_id || '',
         images: imagesArr,
         image_url: imagesArr[0] || courtForm.image_url || ''
       };
@@ -830,6 +833,7 @@ export default function SuperAdminDashboard() {
           {activeTab === 'fasilitas' && (
             <FacilitiesTab
               courts={courts}
+              iotDevices={iotDevices}
               setEditingCourt={setEditingCourt}
               setCourtForm={setCourtForm}
               setCourtModalOpen={setCourtModalOpen}
@@ -920,6 +924,7 @@ export default function SuperAdminDashboard() {
         memberForm={memberForm}
         setMemberForm={setMemberForm}
         courts={courts}
+        iotDevices={iotDevices}
         handleSaveMember={handleSaveMember}
         selectedNotif={selectedNotif}
         setSelectedNotif={setSelectedNotif}

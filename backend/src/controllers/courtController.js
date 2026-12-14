@@ -84,9 +84,11 @@ class CourtController {
         return res.status(400).json({ success: false, message: 'Nama, jenis lapangan/kategori, dan tarif per jam wajib diisi.' });
       }
 
-      // Pastikan skema 1 pintu utama Hikvision untuk semua jenis lapangan
-      let targetDeviceId = iot_device_id;
-      if (!targetDeviceId) {
+      // Gunakan device access door yang dipilih, atau default ke device pertama jika field tidak dikirim
+      let targetDeviceId;
+      if (iot_device_id !== undefined) {
+        targetDeviceId = String(iot_device_id || '').trim() || null;
+      } else {
         const devices = await db.iotDevices.findAll();
         targetDeviceId = devices[0]?.id || 'IOT-GATE-PADL-01';
       }
@@ -110,7 +112,7 @@ class CourtController {
         open_time: open_time || '07:00:00',
         close_time: close_time || '23:00:00',
         iot_device_id: targetDeviceId,
-        description: description || `Lapangan ${category} — Akses 1 Pintu Utama QR Code Hikvision`,
+        description: description || `Fasilitas ${category}`,
         image_url,
         images
       });
@@ -124,7 +126,11 @@ class CourtController {
   async update(req, res, next) {
     try {
       const { id } = req.params;
-      const updated = await db.courts.update(id, req.body);
+      const payload = { ...req.body };
+      if (payload.iot_device_id !== undefined) {
+        payload.iot_device_id = String(payload.iot_device_id || '').trim() || null;
+      }
+      const updated = await db.courts.update(id, payload);
       if (!updated) {
         return res.status(404).json({ success: false, message: 'Lapangan tidak ditemukan.' });
       }

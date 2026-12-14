@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 
 export default function FacilitiesTab({
   courts,
+  iotDevices = [],
   setEditingCourt,
   setCourtForm,
   setCourtModalOpen,
@@ -31,7 +32,7 @@ export default function FacilitiesTab({
           hourly_rate: 150000,
           open_time: '07:00:00',
           close_time: '23:00:00',
-          iot_device_id: 'IOT-GATE-PADL-01',
+          iot_device_id: iotDevices[0]?.id || '',
           description: '',
           image_url: '',
           images: [],
@@ -61,7 +62,7 @@ export default function FacilitiesTab({
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
         <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-          {['Kode', 'Nama Lapangan', 'Jenis / Kategori', 'Galeri Foto', 'Tarif / Jam', 'Jam Buka', 'Akses Pintu (1 Pintu)', 'Status', 'Aksi'].map(h => (
+          {['Kode', 'Nama Lapangan', 'Jenis / Kategori', 'Galeri Foto', 'Tarif / Jam', 'Jam Buka', 'Device Kontrol Pintu', 'Status', 'Aksi'].map(h => (
             <th key={h} style={{ textAlign: 'left', padding: '0.75rem 0.6rem', fontSize: '0.76rem', color: '#64748b', fontWeight: 600 }}>
               {h}
             </th>
@@ -71,6 +72,8 @@ export default function FacilitiesTab({
       <tbody>
         {courts.map(c => {
           const photoList = Array.isArray(c.images) && c.images.length > 0 ? c.images : (c.image_url ? [c.image_url] : []);
+          const linkedDevice = iotDevices.find(d => d.id === c.iot_device_id);
+          const isDeviceOnline = linkedDevice && String(linkedDevice.status || '').toUpperCase() === 'ONLINE';
           return (
           <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
             <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.8rem', fontWeight: 600, color: '#475569' }}>{c.code}</td>
@@ -94,8 +97,31 @@ export default function FacilitiesTab({
             <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.8rem', color: '#475569' }}>
               {c.open_time.slice(0,5)} - {c.close_time.slice(0,5)}
             </td>
-            <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.78rem', fontFamily: 'monospace', color: '#0f766e', fontWeight: 600 }}>
-              {c.iot_device_id || 'IOT-GATE-PADL-01'} (QR Only)
+            <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.78rem' }}>
+              {linkedDevice ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      background: isDeviceOnline ? '#10b981' : '#ef4444',
+                      display: 'inline-block',
+                      flexShrink: 0
+                    }} />
+                    <span>{linkedDevice.name}</span>
+                  </div>
+                  <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: '#0f766e', fontWeight: 600 }}>
+                    {linkedDevice.id} • {linkedDevice.device_type || 'DOOR'}
+                  </div>
+                </div>
+              ) : c.iot_device_id ? (
+                <span style={{ fontFamily: 'monospace', color: '#0f766e', fontWeight: 600 }}>
+                  {c.iot_device_id}
+                </span>
+              ) : (
+                <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Belum terhubung</span>
+              )}
             </td>
             <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.78rem', fontWeight: 700, color: '#10b981' }}>
               {c.status}
@@ -107,6 +133,7 @@ export default function FacilitiesTab({
                     setEditingCourt(c);
                     setCourtForm({
                       ...c,
+                      iot_device_id: c.iot_device_id || '',
                       images: photoList,
                       image_url: photoList[0] || c.image_url || ''
                     });
