@@ -15,5 +15,6 @@ router.get('/', authenticate, bookingController.getAll);
 
 // Booking detail & ticket retrieval (Owner or Admin/Super Admin)
 router.get('/:id', authenticate, bookingController.getById);
+router.delete('/:id', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), bookingController.delete);
 
 module.exports = router;

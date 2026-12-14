@@ -37,12 +37,16 @@ export default function PJBookMobileApp() {
     return `${String(h).padStart(2, '0')}:00`;
   });
   const [durationHours, setDurationHours] = useState(2);
-  const [telegramChatId, setTelegramChatId] = useState('');
+  const [vaBank, setVaBank] = useState('BCA');
   const [slots, setSlots] = useState([]);
 
+  // Checkout Flow: 'SELECT' | 'PAYMENT'
+  const [checkoutStep, setCheckoutStep] = useState('SELECT');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingBooking, setPendingBooking] = useState(null);
   const [activeTicketModal, setActiveTicketModal] = useState(null);
   const [myTickets, setMyTickets] = useState([]);
+  const [copiedVa, setCopiedVa] = useState(false);
 
   // Sync logged-in user into booking fields
   useEffect(() => {
@@ -155,7 +159,11 @@ export default function PJBookMobileApp() {
         password: authPassword,
         phone: authPhone
       });
-      if (!res.success) {
+      if (res.success) {
+        setAuthPassword('');
+        setAuthTab('LOGIN');
+        setAuthError('Registrasi berhasil! Silakan login dengan email & password Anda.');
+      } else {
         setAuthError(res.message || 'Gagal mendaftarkan akun.');
       }
     } catch (err) {
@@ -167,13 +175,14 @@ export default function PJBookMobileApp() {
 
   const handleSelectCourtForBooking = (court) => {
     setSelectedCourt(court);
+    setCheckoutStep('SELECT');
     setActiveTab('book');
   };
 
   const handleCreateMobileBooking = async (e) => {
     e.preventDefault();
     if (!customerName || !customerPhone || !selectedCourt) {
-      alert('Lengkapi nama dan nomor HP / Telegram Anda.');
+      alert('Lengkapi nama dan nomor WhatsApp Anda.');
       return;
     }
 
@@ -183,28 +192,43 @@ export default function PJBookMobileApp() {
         customer_name: customerName,
         customer_phone: customerPhone,
         customer_email: customerEmail,
-        telegram_chat_id: telegramChatId.trim() || undefined,
         court_id: selectedCourt.id,
         booking_date: bookingDate,
         start_time: startTime,
         duration_hours: durationHours,
-        auto_pay: true
+        va_bank: vaBank
       });
 
-      if (res.success && res.data?.booking) {
-        setActiveTicketModal({
-          ...res.data.booking,
-          payment: res.data.payment,
-          ticket: res.data.ticket,
-          notification: res.data.notification
-        });
-        await loadMobileData();
-        setActiveTab('tickets');
+      if (res.success) {
+        setPendingBooking(res.data);
+        setCheckoutStep('PAYMENT');
       } else {
         alert(res.message || 'Gagal membuat pesanan di PJBOOK.');
       }
     } catch (err) {
       alert('Terjadi kesalahan koneksi.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePayNow = async () => {
+    if (!pendingBooking || !pendingBooking.payment) return;
+    setIsSubmitting(true);
+    try {
+      const res = await api.simulatePayment(pendingBooking.payment.id);
+      if (res.success) {
+        const detail = await api.getBookingById(pendingBooking.booking.id);
+        if (detail.success) {
+          setActiveTicketModal(detail.data);
+          setCheckoutStep('SELECT');
+          setPendingBooking(null);
+          await loadMobileData();
+          setActiveTab('tickets');
+        }
+      }
+    } catch (err) {
+      alert('Gagal mengonfirmasi pembayaran VA.');
     } finally {
       setIsSubmitting(false);
     }
@@ -539,7 +563,7 @@ export default function PJBookMobileApp() {
                     type="tel"
                     className="form-input"
                     style={{ fontSize: '0.8rem', padding: '0.55rem' }}
-                    placeholder="No. HP / Telegram (contoh: 0812xxxx)"
+                    placeholder="No. WhatsApp (contoh: 0812xxxx)"
                     value={authPhone}
                     onChange={(e) => setAuthPhone(e.target.value)}
                   />
@@ -666,7 +690,7 @@ export default function PJBookMobileApp() {
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700 }}>NO. HP / TELEGRAM *</label>
+                  <label style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700 }}>NO. WHATSAPP *</label>
                   <input
                     type="tel"
                     required
@@ -888,9 +912,10 @@ export default function PJBookMobileApp() {
                 </>
               )}
 
-              {/* TAB 2: BOOKING & PEMBAYARAN OTOMATIS */}
+              {/* TAB 2: BOOKING & PEMBAYARAN VA */}
               {activeTab === 'book' && (
                 <>
+                  {checkoutStep === 'SELECT' && (
                     <form onSubmit={handleCreateMobileBooking} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                       <div style={{ fontSize: '1rem', fontWeight: 800, color: '#fff' }}>
                         Form Booking Lapangan
@@ -937,7 +962,7 @@ export default function PJBookMobileApp() {
                             value={durationHours}
                             onChange={(e) => setDurationHours(Number(e.target.value))}
                           >
-                            {[1, 2, 3, 4].map(h => (
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(h => (
                               <option key={h} value={h}>{h} Jam</option>
                             ))}
                           </select>
@@ -1005,7 +1030,7 @@ export default function PJBookMobileApp() {
                           />
                         </div>
                         <div>
-                          <label style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>NO. HP / TELEGRAM</label>
+                          <label style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>NO. WHATSAPP</label>
                           <input
                             type="tel"
                             required
@@ -1017,28 +1042,31 @@ export default function PJBookMobileApp() {
                         </div>
                       </div>
 
-                      {/* Telegram Chat ID & Info Pembayaran Otomatis */}
+                      {/* Pilih Bank VA */}
                       <div>
-                        <label style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>TELEGRAM CHAT ID (OPSIONAL)</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          style={{ marginTop: '0.25rem', fontSize: '0.8rem', padding: '0.55rem' }}
-                          placeholder="Contoh: 123456789 (notifikasi via Telegram Bot)"
-                          value={telegramChatId}
-                          onChange={(e) => setTelegramChatId(e.target.value)}
-                        />
-                      </div>
-
-                      <div style={{
-                        background: 'rgba(16,185,129,0.1)',
-                        border: '1px solid rgba(16,185,129,0.35)',
-                        borderRadius: '10px',
-                        padding: '0.65rem 0.75rem',
-                        fontSize: '0.72rem',
-                        color: '#a7f3d0'
-                      }}>
-                        ⚡ <strong>Pembayaran Otomatis &amp; Telegram:</strong> Pembayaran terkonfirmasi instan, E-Tiket langsung terbit dan dikirim via Telegram.
+                        <label style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>METODE VIRTUAL ACCOUNT (VA)</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem', marginTop: '0.3rem' }}>
+                          {['BCA', 'MANDIRI', 'BNI', 'BRI'].map(bank => (
+                            <button
+                              type="button"
+                              key={bank}
+                              onClick={() => setVaBank(bank)}
+                              style={{
+                                padding: '0.5rem 0.25rem',
+                                borderRadius: '8px',
+                                border: '1px solid',
+                                borderColor: vaBank === bank ? '#10b981' : 'rgba(255,255,255,0.1)',
+                                background: vaBank === bank ? 'rgba(16,185,129,0.2)' : '#111827',
+                                color: vaBank === bank ? '#34d399' : '#cbd5e1',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {bank}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       {/* Ringkasan & Submit */}
@@ -1064,10 +1092,105 @@ export default function PJBookMobileApp() {
                           className="btn btn-primary"
                           style={{ padding: '0.65rem 1.1rem', fontSize: '0.82rem' }}
                         >
-                          {isSubmitting ? 'Memproses...' : 'Bayar Otomatis ➔'}
+                          {isSubmitting ? 'Memproses...' : 'Lanjut Bayar ➔'}
                         </button>
                       </div>
                     </form>
+                  )}
+
+                  {checkoutStep === 'PAYMENT' && pendingBooking && (
+                    <div style={{
+                      background: '#111827',
+                      borderRadius: '18px',
+                      padding: '1.15rem',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '1rem'
+                    }}>
+                      <div style={{ textAlign: 'center' }}>
+                        <span className="badge badge-warning">Menunggu Pembayaran VA</span>
+                        <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#fff', marginTop: '0.4rem' }}>
+                          Bank {pendingBooking.payment.va_bank} Virtual Account
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                          Order ID: {pendingBooking.booking.id}
+                        </div>
+                      </div>
+
+                      <div style={{
+                        background: '#090d16',
+                        padding: '0.9rem',
+                        borderRadius: '12px',
+                        textAlign: 'center',
+                        border: '1px dashed rgba(255,255,255,0.15)'
+                      }}>
+                        <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>NOMOR VIRTUAL ACCOUNT</div>
+                        <div style={{
+                          fontSize: '1.35rem',
+                          fontWeight: 900,
+                          fontFamily: 'monospace',
+                          letterSpacing: '0.08em',
+                          color: '#38bdf8',
+                          margin: '0.25rem 0'
+                        }}>
+                          {pendingBooking.payment.va_number}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(pendingBooking.payment.va_number);
+                            setCopiedVa(true);
+                            setTimeout(() => setCopiedVa(false), 2000);
+                          }}
+                          style={{
+                            background: 'rgba(255,255,255,0.08)',
+                            border: 'none',
+                            color: '#cbd5e1',
+                            padding: '0.25rem 0.65rem',
+                            borderRadius: '6px',
+                            fontSize: '0.7rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {copiedVa ? '✓ Tersalin' : 'Salin Nomor VA'}
+                        </button>
+                      </div>
+
+                      <div style={{ fontSize: '0.78rem', color: '#cbd5e1', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: '#94a3b8' }}>Lapangan:</span>
+                          <strong>{pendingBooking.booking.court_name}</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: '#94a3b8' }}>Jadwal:</span>
+                          <strong>{pendingBooking.booking.booking_date} ({pendingBooking.booking.start_time.slice(0,5)} - {pendingBooking.booking.end_time.slice(0,5)})</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: '#94a3b8' }}>Total Tagihan:</span>
+                          <strong style={{ color: '#10b981' }}>Rp {Number(pendingBooking.payment.amount).toLocaleString('id-ID')}</strong>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={handlePayNow}
+                        disabled={isSubmitting}
+                        className="btn btn-primary"
+                        style={{ width: '100%', padding: '0.75rem', fontSize: '0.85rem' }}
+                      >
+                        <Sparkles size={16} />
+                        {isSubmitting ? 'Memverifikasi...' : 'Konfirmasi Bayar & Terbitkan PIN Pintu'}
+                      </button>
+
+                      <button
+                        onClick={() => setCheckoutStep('SELECT')}
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '100%' }}
+                      >
+                        Kembali
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 

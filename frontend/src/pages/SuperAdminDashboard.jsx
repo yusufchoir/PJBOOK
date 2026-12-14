@@ -71,6 +71,7 @@ export default function SuperAdminDashboard() {
 
   // Staff Modal State
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
   const [userForm, setUserForm] = useState({
     name: '',
     email: '',
@@ -93,13 +94,14 @@ export default function SuperAdminDashboard() {
   // Memberships State
   const [members, setMembers] = useState([]);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [memberQrisModal, setMemberQrisModal] = useState(null);
   const [editingMember, setEditingMember] = useState(null);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [memberForm, setMemberForm] = useState({
     name: '',
     phone: '',
     email: '',
-    package_name: 'Member Padel Bulanan Reguler (Fixed Rate)',
+    package_name: 'Meeting Room Reguler',
     monthly_price: 850000,
     court_id: 1,
     pin_code: '',
@@ -293,45 +295,113 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  const handleDeleteBooking = async (booking) => {
+    if (!window.confirm(`Hapus jadwal booking ${booking.booking_code || booking.id} atas nama "${booking.customer_name}"?`)) return;
+    try {
+      const res = await api.deleteBooking(booking.id);
+      if (res?.success) {
+        if (walkInSuccessTicket?.id === booking.id) setWalkInSuccessTicket(null);
+        loadAllData();
+      } else {
+        alert(res?.message || 'Gagal menghapus data jadwal.');
+      }
+    } catch (err) {
+      alert('Gagal menghapus data jadwal.');
+    }
+  };
+
   const handleSaveUser = async (e) => {
     e.preventDefault();
     try {
-      const res = await api.createUser(userForm);
+      let res;
+      if (editingUser) {
+        const payload = { name: userForm.name, email: userForm.email, role: userForm.role, phone: userForm.phone };
+        if (userForm.password && userForm.password.trim()) payload.password = userForm.password.trim();
+        res = await api.updateUser(editingUser.id, payload);
+      } else {
+        res = await api.createUser(userForm);
+      }
       if (res.success) {
         setUserModalOpen(false);
+        setEditingUser(null);
         setUserForm({ name: '', email: '', password: '', role: 'ADMIN', phone: '' });
         loadAllData();
       } else {
-        alert(res.message);
+        alert(res.message || 'Gagal menyimpan data pengguna.');
       }
     } catch (err) {
-      alert('Gagal menambah staf.');
+      alert('Gagal menyimpan data pengguna.');
+    }
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Hapus akun pengguna "${u.name}" (${u.email})?`)) return;
+    try {
+      const res = await api.deleteUser(u.id);
+      if (res?.success) loadAllData();
+      else alert(res?.message || 'Gagal menghapus akun pengguna.');
+    } catch (err) {
+      alert('Gagal menghapus akun pengguna.');
     }
   };
 
   const handleSaveMember = async (e) => {
     e.preventDefault();
     try {
-      if (editingMember) {
-        await api.updateMember(editingMember.id, memberForm);
-      } else {
-        await api.createMember(memberForm);
+      const res = editingMember
+        ? await api.updateMember(editingMember.id, memberForm)
+        : await api.createMember(memberForm);
+      if (!res?.success) {
+        alert(res?.message || 'Gagal menyimpan data member.');
+        return;
       }
       setMemberModalOpen(false);
       setEditingMember(null);
       loadAllData();
+      if (!editingMember && res.qrisPayment) {
+        setMemberQrisModal({
+          title: 'Pembayaran Pendaftaran Member Baru (QRIS)',
+          member: res.data,
+          qrisPayment: res.qrisPayment
+        });
+      }
     } catch (err) {
       alert('Gagal menyimpan data member.');
     }
   };
 
+  const handleOpenMemberQris = async (member) => {
+    try {
+      const res = await api.getMemberQris(member.id, 1);
+      if (res?.success && res.data?.qrisPayment) {
+        setMemberQrisModal({
+          title: 'Pembayaran Langganan Member (QRIS)',
+          member: res.data.member,
+          qrisPayment: res.data.qrisPayment
+        });
+      } else {
+        alert(res?.message || 'Gagal membuat QRIS member.');
+      }
+    } catch (err) {
+      alert('Gagal membuat QRIS member.');
+    }
+  };
+
   const handleRenewMember = async (id, name) => {
-    if (!window.confirm(`Perpanjang langganan member ${name} selama 1 bulan berikutnya?`)) return;
+    if (!window.confirm(`Perpanjang langganan member ${name} selama 1 bulan berikutnya dengan pembayaran QRIS?`)) return;
     try {
       const res = await api.renewMember(id, 1);
       if (res.success) {
-        alert(res.message);
         loadAllData();
+        if (res.qrisPayment) {
+          setMemberQrisModal({
+            title: 'Pembayaran Perpanjangan Member 1 Bulan (QRIS)',
+            member: res.data,
+            qrisPayment: res.qrisPayment
+          });
+        } else {
+          alert(res.message);
+        }
       }
     } catch (err) {
       alert('Gagal memperpanjang langganan member.');
@@ -748,6 +818,7 @@ export default function SuperAdminDashboard() {
               loadAllData={loadAllData}
               setWalkInSuccessTicket={setWalkInSuccessTicket}
               setActiveTab={setActiveTab}
+              handleDeleteBooking={handleDeleteBooking}
             />
           )}
 
@@ -771,6 +842,7 @@ export default function SuperAdminDashboard() {
               setMemberModalOpen={setMemberModalOpen}
               handleRenewMember={handleRenewMember}
               handleDeleteMember={handleDeleteMember}
+              handleOpenMemberQris={handleOpenMemberQris}
             />
           )}
 
@@ -807,9 +879,13 @@ export default function SuperAdminDashboard() {
 
           {activeTab === 'pengaturan' && (
             <SettingsTab
+              user={user}
               staffUsers={staffUsers}
               iotLogs={iotLogs}
               setUserModalOpen={setUserModalOpen}
+              setEditingUser={setEditingUser}
+              setUserForm={setUserForm}
+              handleDeleteUser={handleDeleteUser}
             />
           )}
         </div>
@@ -826,11 +902,15 @@ export default function SuperAdminDashboard() {
         handleSaveCourt={handleSaveCourt}
         userModalOpen={userModalOpen}
         setUserModalOpen={setUserModalOpen}
+        editingUser={editingUser}
+        setEditingUser={setEditingUser}
         userForm={userForm}
         setUserForm={setUserForm}
         handleSaveUser={handleSaveUser}
         memberModalOpen={memberModalOpen}
         setMemberModalOpen={setMemberModalOpen}
+        memberQrisModal={memberQrisModal}
+        setMemberQrisModal={setMemberQrisModal}
         editingMember={editingMember}
         memberForm={memberForm}
         setMemberForm={setMemberForm}

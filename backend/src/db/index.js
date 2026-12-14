@@ -722,6 +722,22 @@ const db = {
         b.updated_at = new Date().toISOString();
       }
       return b;
+    },
+
+    async delete(id) {
+      if (isMysqlConnected) {
+        await mysqlPool.query('DELETE FROM iot_access_logs WHERE booking_id = ?', [id]).catch(() => {});
+        await mysqlPool.query('DELETE FROM access_tickets WHERE booking_id = ?', [id]).catch(() => {});
+        await mysqlPool.query('DELETE FROM payments WHERE booking_id = ?', [id]).catch(() => {});
+        const [res] = await mysqlPool.query('DELETE FROM bookings WHERE id = ?', [id]);
+        return res.affectedRows > 0;
+      }
+      const idx = store.bookings.findIndex(item => item.id === id);
+      if (idx === -1) return false;
+      store.bookings.splice(idx, 1);
+      store.tickets = store.tickets.filter(t => t.booking_id !== id);
+      store.payments = store.payments.filter(p => p.booking_id !== id);
+      return true;
     }
   },
 
@@ -886,6 +902,30 @@ const db = {
         t.last_accessed_at = new Date().toISOString();
       }
       return t;
+    },
+
+    async findExpiredActive() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      if (isMysqlConnected) {
+        const [rows] = await mysqlPool.query(
+          'SELECT * FROM access_tickets WHERE is_active = 1 AND valid_until < ?',
+          [nowLocal]
+        );
+        return rows;
+      }
+      return store.tickets.filter(t => t.is_active && new Date(t.valid_until) < now);
+    },
+
+    async deactivate(id) {
+      if (isMysqlConnected) {
+        await mysqlPool.query('UPDATE access_tickets SET is_active = 0 WHERE id = ?', [id]);
+        return true;
+      }
+      const t = store.tickets.find(item => item.id === id);
+      if (t) t.is_active = false;
+      return true;
     }
   },
 

@@ -12,12 +12,13 @@ class TicketService {
   }
 
   /**
-   * Men-generate QR Token Unik
+   * Men-generate QR Token Numerik Unik (12 digit angka murni)
+   * WAJIB numerik murni agar isi gambar QR Code 100% identik dengan CardInfo.cardNo di Hikvision DS-K1T342MFX
    */
   generateQrToken(courtCode, bookingId) {
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const cleanCourt = (courtCode || 'COURT').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-    return `PATRA-${cleanCourt}-${bookingId.slice(-6)}-${randomSuffix}`;
+    const timePart = Date.now().toString().slice(-6);
+    const randomPart = Math.floor(1000 + Math.random() * 9000).toString();
+    return `88${timePart}${randomPart}`;
   }
 
   /**
@@ -51,26 +52,20 @@ class TicketService {
 
     const startDateTime = new Date(dParts[0], dParts[1] - 1, dParts[2], Number(sParts[0]), Number(sParts[1]), 0);
     const endDateTime = new Date(dParts[0], dParts[1] - 1, dParts[2], Number(eParts[0]), Number(eParts[1]), 0);
+    if (endDateTime <= startDateTime) {
+      endDateTime.setDate(endDateTime.getDate() + 1);
+    }
 
-    // valid_from = 15 menit sebelum waktu mulai (atau jam sekarang jika booking untuk hari ini agar bisa langsung diuji)
     let validFrom = new Date(startDateTime.getTime() - SETTINGS.ACCESS_GRACE_BEFORE_MINUTES * 60000);
-    const todayStr = new Date().toISOString().split('T')[0];
-    if (bookingDate === todayStr) {
-      // Jika di hari yang sama, aktifkan mulai dari sekarang agar langsung bisa scan tanpa menunggu
-      validFrom = new Date(Math.min(validFrom.getTime(), Date.now() - 60000));
-    }
-
-    // valid_until = waktu selesai + toleransi (atau minimal 4 jam dari sekarang jika hari ini)
-    let validUntil = new Date(endDateTime.getTime() + SETTINGS.ACCESS_GRACE_AFTER_MINUTES * 60000);
-    if (bookingDate === todayStr) {
-      // Pastikan aktif hingga minimal 4 jam ke depan atau akhir hari ini untuk fleksibilitas uji coba di lapangan
-      const minBuffer = new Date(Date.now() + 4 * 3600000);
-      if (minBuffer > validUntil) {
-        validUntil = minBuffer;
-      }
-    }
-
     const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    if (bookingDate === todayStr && validFrom > now && startDateTime.getTime() - now.getTime() <= 30 * 60000) {
+      validFrom = new Date(now.getTime() - 60000);
+    }
+
+    const validUntil = new Date(endDateTime.getTime() + SETTINGS.ACCESS_GRACE_AFTER_MINUTES * 60000);
+
     const toLocalSql = (d) =>
       `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
@@ -98,7 +93,7 @@ class TicketService {
       booking.end_time
     );
 
-    const pinCode = 'QRONLY';
+    const pinCode = this.generate6DigitPin();
     const qrToken = this.generateQrToken(court ? court.code : 'CRT', booking.id);
 
     const newTicket = await db.tickets.create({

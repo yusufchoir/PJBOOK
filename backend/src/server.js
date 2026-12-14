@@ -3,6 +3,7 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const http = require('http');
 const db = require('./db');
 const app = require('./app');
+const hikvisionService = require('./services/hikvisionService');
 
 const CUSTOMER_PORT = Number(process.env.PORT) || 5050;
 const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 5051;
@@ -51,6 +52,35 @@ async function start() {
       superAdminServer.listen(SUPERADMIN_PORT, () => {
         console.log(`[SuperAdmin Portal] Listening on http://localhost:${SUPERADMIN_PORT}`);
       });
+    }
+
+    if (process.env.NODE_ENV !== 'test') {
+      // Auto-cleanup expired tickets & auto-sync active tickets today
+      setTimeout(async () => {
+        try {
+          await hikvisionService.cleanupExpiredFromTerminal(db);
+          const devices = await db.iotDevices.findAll();
+          const device = devices[0];
+          if (!device) return;
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+          const nowLocal = `${today} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+          const bookings = await db.bookings.findAll({ date: today });
+          for (const b of bookings.filter(item => item.status === 'CONFIRMED')) {
+            const ticket = await db.tickets.findByBookingId(b.id);
+            if (ticket && ticket.is_active && String(ticket.valid_until) >= nowLocal) {
+              await hikvisionService.provisionTicketToTerminal(device, b, ticket);
+            }
+          }
+        } catch (err) {
+          console.warn('[Hikvision Startup Sync Notice]', err.message);
+        }
+      }, 2500);
+
+      setInterval(() => {
+        hikvisionService.cleanupExpiredFromTerminal(db);
+      }, 60000);
     }
   } catch (err) {
     console.error(`[FATAL] Server gagal dimulai: ${err.message}`);

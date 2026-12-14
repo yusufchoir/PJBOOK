@@ -1,5 +1,39 @@
+const QRCode = require('qrcode');
 const db = require('../db');
 const hikvisionService = require('../services/hikvisionService');
+const paymentService = require('../services/paymentService');
+
+async function buildMemberQrisPayment(member, durationMonths = 1) {
+  const amount = Math.round(Number(member.monthly_price || 0) * Math.max(1, Number(durationMonths) || 1));
+  const staticQris = (process.env.QRIS_STATIC_STRING || '').trim();
+  const dynamicPayload = paymentService.buildDynamicQrisPayload(staticQris, amount);
+
+  let qrisQrUrl = null;
+  let isDynamicQris = false;
+  if (dynamicPayload) {
+    try {
+      qrisQrUrl = await QRCode.toDataURL(dynamicPayload, {
+        errorCorrectionLevel: 'M',
+        margin: 2,
+        width: 280,
+        color: { dark: '#0f2942', light: '#ffffff' }
+      });
+      isDynamicQris = true;
+    } catch (err) {
+      console.error('[Member QRIS Generate Error]', err.message);
+    }
+  }
+
+  return {
+    payment_method: 'QRIS',
+    merchant_name: 'PJBOOKING (QRIS DUMMY)',
+    amount,
+    duration_months: Math.max(1, Number(durationMonths) || 1),
+    ref_code: `QRIS-${member.member_code || member.id}`,
+    qris_qr_url: qrisQrUrl,
+    is_dynamic_qris: isDynamicQris
+  };
+}
 
 class MemberController {
   // GET /api/members
@@ -44,7 +78,7 @@ class MemberController {
         name,
         phone,
         email,
-        package_name: package_name || 'Member Padel Bulanan Reguler (Fixed Rate)',
+        package_name: package_name || 'Meeting Room Reguler',
         monthly_price: Number(monthly_price) || 850000,
         court_id: court_id || 1,
         pin_code: pin,
@@ -74,10 +108,13 @@ class MemberController {
         console.error('[Member Hikvision Provision Error]', hErr.message);
       }
 
+      const qrisPayment = await buildMemberQrisPayment(member, 1);
+
       res.status(201).json({
         success: true,
-        message: `Member ${member.name} (${member.member_code}) berhasil didaftarkan.`,
+        message: `Member ${member.name} (${member.member_code}) berhasil didaftarkan. Silakan selesaikan pembayaran QRIS.`,
         data: member,
+        qrisPayment,
         hikvisionSync
       });
     } catch (err) {
@@ -166,10 +203,31 @@ class MemberController {
         console.error('[Renew Hikvision Sync Error]', hErr.message);
       }
 
+      const qrisPayment = await buildMemberQrisPayment(renewed, Number(duration_months) || 1);
+
       res.json({
         success: true,
-        message: `Langganan member ${renewed.name} berhasil diperpanjang hingga ${renewed.end_date}.`,
-        data: renewed
+        message: `Langganan member ${renewed.name} berhasil diperpanjang hingga ${renewed.end_date}. Silakan selesaikan pembayaran QRIS.`,
+        data: renewed,
+        qrisPayment
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // GET /api/members/:id/qris
+  async getMemberQris(req, res, next) {
+    try {
+      const member = await db.members.findById(req.params.id);
+      if (!member) {
+        return res.status(404).json({ success: false, message: 'Member tidak ditemukan.' });
+      }
+      const durationMonths = Number(req.query.months) || 1;
+      const qrisPayment = await buildMemberQrisPayment(member, durationMonths);
+      res.json({
+        success: true,
+        data: { member, qrisPayment }
       });
     } catch (err) {
       next(err);

@@ -21,7 +21,27 @@ class HikvisionService {
   constructor() {
     this.defaultUsername = process.env.HIKVISION_USER || 'admin';
     this.defaultPassword = process.env.HIKVISION_PASSWORD || '';
-    this.timeoutMs = Number(process.env.HIKVISION_TIMEOUT_MS || 2500);
+    this.timeoutMs = Number(process.env.HIKVISION_TIMEOUT_MS || 3500);
+    this.pendingQueue = new Map();
+    if (process.env.NODE_ENV !== 'test') {
+      this._startRetryWorker();
+    }
+  }
+
+  _startRetryWorker() {
+    const timer = setInterval(async () => {
+      if (this.pendingQueue.size === 0) return;
+      for (const [key, item] of this.pendingQueue.entries()) {
+        try {
+          const res = await this.provisionTicketToTerminal(item.device, item.booking, item.ticket, { fromRetry: true });
+          if (res && res.synced) {
+            console.log(`[Hikvision Auto-Sync] ✅ Berhasil sinkronisasi ulang tiket ${item.ticket.id} ke ${item.device.ip_address}`);
+            this.pendingQueue.delete(key);
+          }
+        } catch (_) {}
+      }
+    }, 30000);
+    if (typeof timer.unref === 'function') timer.unref();
   }
 
   /**
@@ -41,9 +61,12 @@ class HikvisionService {
   /**
    * Membuat employeeNo numerik/alfanumerik maksimal 8-16 karakter untuk DS-K1T342MFX
    */
-  generateEmployeeNo(ticketId, bookingId) {
-    const raw = (ticketId || bookingId || `${Date.now()}`).replace(/[^a-zA-Z0-9]/g, '');
-    return raw.slice(-10).toUpperCase();
+  generateEmployeeNo(ticketId, bookingId, pinCode = null) {
+    if (pinCode && /^\d{4,10}$/.test(String(pinCode))) {
+      return String(pinCode);
+    }
+    const digits = String(ticketId || bookingId || `${Date.now()}`).replace(/\D/g, '');
+    return digits.slice(-8) || `${Date.now()}`.slice(-8);
   }
 
   /**
@@ -290,15 +313,14 @@ class HikvisionService {
    * - Mendaftarkan User sementara dengan masa berlaku Valid.beginTime s/d Valid.endTime
    * - Mendaftarkan QR Token sebagai CardNo agar kamera QR DS-K1T342MFX langsung membuka pintu
    */
-  async provisionTicketToTerminal(device, booking, ticket) {
+  async provisionTicketToTerminal(device, booking, ticket, options = {}) {
     if (!device || !ticket) return null;
 
-    const employeeNo = this.generateEmployeeNo(ticket.id, booking ? booking.id : '');
+    const employeeNo = this.generateEmployeeNo(ticket.id, booking ? booking.id : '', ticket.pin_code);
     const beginTime = this.formatHikvisionTime(ticket.valid_from);
     const endTime = this.formatHikvisionTime(ticket.valid_until);
     const doorRight = String(device.door_no || 1);
 
-    // Payload 1: UserInfo SetUp (akses QR Code only, tanpa password/PIN)
     const userInfoPayload = {
       UserInfo: {
         employeeNo,
@@ -318,6 +340,7 @@ class HikvisionService {
             planTemplateNo: '1'
           }
         ],
+        password: ticket.pin_code,
         localUIRight: true,
         userVerifyMode: 'faceOrFpOrCardOrPw'
       }
@@ -330,57 +353,135 @@ class HikvisionService {
       userInfoPayload
     );
 
-    // Payload 2: CardInfo SetUp untuk QR Token (Hikvision CardNo membutuhkan format numerik max 20 digit)
     let qrCardRes = null;
     const cleanNumericQr = ticket.qr_token
       ? String(ticket.qr_token).replace(/\D/g, '').slice(0, 16) || `${employeeNo.slice(-6)}88`
       : null;
 
-    if (cleanNumericQr) {
-      const qrCardPayload = {
-        CardInfo: {
-          employeeNo,
-          cardNo: cleanNumericQr,
-          cardType: 'normalCard'
-        }
-      };
-
+    if (cleanNumericQr && userRes.ok && !userRes.simulated) {
       qrCardRes = await this.requestISAPI(
         device,
         'PUT',
         '/ISAPI/AccessControl/CardInfo/SetUp?format=json',
-        qrCardPayload
+        {
+          CardInfo: {
+            employeeNo,
+            cardNo: cleanNumericQr,
+            cardType: 'normalCard'
+          }
+        }
       );
+    }
+
+    let pinCardRes = null;
+    if (ticket.pin_code && /^\d{4,8}$/.test(String(ticket.pin_code)) && userRes.ok && !userRes.simulated) {
+      pinCardRes = await this.requestISAPI(
+        device,
+        'PUT',
+        '/ISAPI/AccessControl/CardInfo/SetUp?format=json',
+        {
+          CardInfo: {
+            employeeNo,
+            cardNo: String(ticket.pin_code),
+            cardType: 'normalCard'
+          }
+        }
+      );
+    }
+
+    const synced = Boolean(userRes && userRes.ok && !userRes.simulated);
+    const isLocked = typeof userRes?.data === 'string' && userRes.data.includes('<lockStatus>lock</lockStatus>');
+    if (!synced && process.env.NODE_ENV !== 'test') {
+      this.pendingQueue.set(`${device.ip_address}:${ticket.id}`, { device, booking, ticket });
     }
 
     return {
       terminal_id: device.id,
       model: 'DS-K1T342MFX',
       employeeNo,
-      access_mode: 'QR_CODE_ONLY',
+      synced,
+      is_locked: isLocked,
+      access_mode: 'QR_AND_PIN',
       qr_card_no: cleanNumericQr,
+      pin_code: ticket.pin_code,
       valid_window: { beginTime, endTime },
       user_sync: userRes,
-      qr_card_sync: qrCardRes
+      qr_card_sync: qrCardRes,
+      pin_card_sync: pinCardRes
     };
   }
 
   /**
-   * 3. Hapus User / Tiket dari Terminal DS-K1T342MFX setelah sesi berakhir atau dibatalkan
+   * 3. Hapus Kartu/QR & User / Tiket dari Terminal DS-K1T342MFX setelah sesi berakhir atau dibatalkan
    */
   async revokeTicketFromTerminal(device, employeeNo) {
-    const deletePayload = {
-      UserInfoDelCond: {
-        EmployeeNoList: [{ employeeNo: String(employeeNo) }]
-      }
-    };
+    if (!device || !employeeNo) return null;
+    const empStr = String(employeeNo);
+
+    await this.requestISAPI(
+      device,
+      'PUT',
+      '/ISAPI/AccessControl/CardInfo/Delete?format=json',
+      { CardInfoDelCond: { EmployeeNoList: [{ employeeNo: empStr }] } }
+    ).catch(() => null);
 
     return this.requestISAPI(
       device,
       'PUT',
       '/ISAPI/AccessControl/UserInfo/Delete?format=json',
-      deletePayload
+      { UserInfoDelCond: { EmployeeNoList: [{ employeeNo: empStr }] } }
     );
+  }
+
+  /**
+   * 3b. Auto-Cleanup: Hapus customer booking & member yang masa berlakunya habis dari mesin Hikvision
+   */
+  async cleanupExpiredFromTerminal(db) {
+    try {
+      const devices = await db.iotDevices.findAll();
+      const device = devices[0];
+      if (!device) return { removedTickets: 0, removedMembers: 0 };
+
+      let removedTickets = 0;
+      let removedMembers = 0;
+
+      const expiredTickets = await db.tickets.findExpiredActive();
+      for (const ticket of expiredTickets) {
+        const empNo = this.generateEmployeeNo(ticket.id, ticket.booking_id, ticket.pin_code);
+        const res = await this.revokeTicketFromTerminal(device, empNo);
+
+        const legacyEmp = String(ticket.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(-10).toUpperCase();
+        if (legacyEmp && legacyEmp !== empNo) {
+          await this.revokeTicketFromTerminal(device, legacyEmp).catch(() => null);
+        }
+
+        if (res && res.ok && !res.simulated) {
+          await db.tickets.deactivate(ticket.id);
+          await db.bookings.updateStatus(ticket.booking_id, 'COMPLETED').catch(() => null);
+          this.pendingQueue.delete(`${device.ip_address}:${ticket.id}`);
+          removedTickets += 1;
+        }
+      }
+
+      const members = await db.members.findAll({ status: 'ACTIVE' });
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      for (const m of members) {
+        if (m.end_date && String(m.end_date).slice(0, 10) < todayStr) {
+          const empNo = this.generateEmployeeNo(`MBR-${m.id}`, `MEMBER-${m.member_code}`, m.pin_code);
+          const res = await this.revokeTicketFromTerminal(device, empNo);
+          if (res && res.ok && !res.simulated) {
+            await db.members.update(m.id, { status: 'EXPIRED' }).catch(() => null);
+            removedMembers += 1;
+          }
+        }
+      }
+
+      return { removedTickets, removedMembers };
+    } catch (err) {
+      return { removedTickets: 0, removedMembers: 0 };
+    }
   }
 
   /**

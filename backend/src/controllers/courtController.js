@@ -36,22 +36,24 @@ class CourtController {
         return res.status(404).json({ success: false, message: 'Lapangan tidak ditemukan.' });
       }
 
-      // Generate jam operasional (e.g. 07:00 - 23:00)
-      const openHour = parseInt(court.open_time.slice(0, 2), 10);
-      const closeHour = parseInt(court.close_time.slice(0, 2), 10);
-
+      // Generate slot booking 24 jam penuh (00:00 - 23:00)
       const bookingsOnDate = await db.bookings.findAll({ date, court_id: id });
       const activeBookings = bookingsOnDate.filter(b => b.status === 'CONFIRMED' || b.status === 'PENDING');
 
       const slots = [];
-      for (let hour = openHour; hour < closeHour; hour++) {
+      for (let hour = 0; hour < 24; hour++) {
         const timeStr = `${hour.toString().padStart(2, '0')}:00`;
-        const nextHourStr = `${(hour + 1).toString().padStart(2, '0')}:00`;
+        const nextHour = (hour + 1) % 24;
+        const nextHourStr = `${nextHour.toString().padStart(2, '0')}:00`;
 
         const isBooked = activeBookings.some(b => {
           const bStart = b.start_time.slice(0, 5);
-          const bEnd = b.end_time.slice(0, 5);
-          return timeStr >= bStart && timeStr < bEnd;
+          const rawEnd = b.end_time.slice(0, 5);
+          const bEnd = rawEnd === '00:00' ? '24:00' : rawEnd;
+          if (bEnd > bStart) {
+            return timeStr >= bStart && timeStr < bEnd;
+          }
+          return timeStr >= bStart || timeStr < rawEnd;
         });
 
         slots.push({

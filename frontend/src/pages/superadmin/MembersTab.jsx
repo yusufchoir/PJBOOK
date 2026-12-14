@@ -9,7 +9,8 @@ export default function MembersTab({
   setMemberForm,
   setMemberModalOpen,
   handleRenewMember,
-  handleDeleteMember
+  handleDeleteMember,
+  handleOpenMemberQris
 }) {
   return (
 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -40,7 +41,7 @@ export default function MembersTab({
           </span>
         </div>
         <p style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '0.35rem', marginBottom: 0 }}>
-          Kelola peserta yang berlangganan bulanan dengan tarif flat tidak berubah. PIN akses member otomatis disinkronkan ke Terminal Fisik Hikvision DS-K1T342MFX di Lapangan Padel.
+          Kelola peserta yang berlangganan bulanan dengan tarif flat tidak berubah. Pembayaran member menggunakan QRIS Dinamis &amp; akses pintu via QR Code Hikvision.
         </p>
       </div>
 
@@ -51,7 +52,7 @@ export default function MembersTab({
             name: '',
             phone: '',
             email: '',
-            package_name: 'Member Padel Bulanan Reguler (Fixed Rate)',
+            package_name: 'Meeting Room Reguler',
             monthly_price: 850000,
             court_id: 1,
             pin_code: String(Math.floor(100000 + Math.random() * 900000)),
@@ -128,15 +129,15 @@ export default function MembersTab({
         <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Langganan 1 Bulan</span>
       </div>
       <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: '0.5rem 0 0.2rem' }}>
-        Member Padel Bulanan Reguler
+        Meeting Room Reguler
       </h3>
       <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#059669', margin: '0.4rem 0' }}>
         Rp 850.000 <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#64748b' }}>/ bulan (Harga Tetap)</span>
       </div>
       <ul style={{ fontSize: '0.78rem', color: '#475569', paddingLeft: '1.1rem', margin: '0.5rem 0', lineHeight: 1.6 }}>
-        <li>Akses rutin ke Lapangan Padel selama 30 hari</li>
-        <li>PIN Akses Pribadi 6 Digit langsung di Terminal Hikvision</li>
-        <li>Harga flat tetap bulanan tanpa terpengaruh kenaikan tarif sewa per jam</li>
+        <li>Akses rutin ke Meeting Room Reguler selama 30 hari</li>
+        <li>Akses pintu otomatis via QR Code di Terminal Hikvision</li>
+        <li>Pembayaran mudah menggunakan QRIS Dinamis (harga flat bulanan)</li>
       </ul>
     </div>
 
@@ -154,15 +155,15 @@ export default function MembersTab({
         <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Langganan 1 Bulan</span>
       </div>
       <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: '0.5rem 0 0.2rem' }}>
-        Member Padel Bulanan VIP
+        Meeting Room VIP
       </h3>
       <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#2563eb', margin: '0.4rem 0' }}>
         Rp 1.250.000 <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#64748b' }}>/ bulan (Harga Tetap)</span>
       </div>
       <ul style={{ fontSize: '0.78rem', color: '#475569', paddingLeft: '1.1rem', margin: '0.5rem 0', lineHeight: 1.6 }}>
-        <li>Akses prioritas penuh sesi malam & akhir pekan</li>
-        <li>PIN Akses VIP aktif 24 jam di Terminal Hikvision DS-K1T342MFX</li>
-        <li>Diskon perlengkapan dan minuman di area lounge arena</li>
+        <li>Akses prioritas penuh sesi malam &amp; akhir pekan</li>
+        <li>Akses QR Code VIP aktif 24 jam di Terminal Hikvision</li>
+        <li>Fasilitas prioritas &amp; pembayaran QRIS Dinamis</li>
       </ul>
     </div>
   </div>
@@ -274,6 +275,25 @@ export default function MembersTab({
                   </td>
                   <td style={{ padding: '0.8rem 0.6rem' }}>
                     <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {handleOpenMemberQris && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMemberQris(m)}
+                          title="Tampilkan QRIS Pembayaran Member"
+                          style={{
+                            padding: '0.3rem 0.55rem',
+                            borderRadius: '6px',
+                            border: '1px solid #bae6fd',
+                            background: '#f0f9ff',
+                            color: '#0369a1',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Bayar QRIS
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleRenewMember(m.id, m.name)}

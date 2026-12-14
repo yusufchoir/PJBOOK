@@ -28,9 +28,10 @@ export default function Navbar({
 
   return (
     <header style={{
-      background: 'rgba(11, 17, 32, 0.9)',
+      background: 'rgba(255, 255, 255, 0.92)',
       backdropFilter: 'blur(16px)',
       borderBottom: '1px solid var(--border-subtle)',
+      boxShadow: '0 2px 12px rgba(15, 41, 66, 0.05)',
       position: 'sticky',
       top: 0,
       zIndex: 50
@@ -71,7 +72,7 @@ export default function Navbar({
                     borderRadius: '999px'
                   }}
                 >
-                  {cat === 'All' ? 'Semua Lapangan' : cat}
+                  {cat === 'All' ? 'Semua Meeting' : cat}
                 </button>
               ))}
             </div>

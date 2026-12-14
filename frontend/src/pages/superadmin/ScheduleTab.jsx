@@ -15,7 +15,8 @@ export default function ScheduleTab({
   shiftScheduleDate,
   loadAllData,
   setWalkInSuccessTicket,
-  setActiveTab
+  setActiveTab,
+  handleDeleteBooking
 }) {
   return (
 <div style={{
@@ -28,7 +29,7 @@ export default function ScheduleTab({
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
         <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-          Data Reservasi Lapangan
+          Data Reservasi Meeting Room
         </h2>
         <span style={{
           fontSize: '0.75rem',
@@ -42,7 +43,7 @@ export default function ScheduleTab({
         </span>
       </div>
       <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
-        Daftar seluruh pemesanan lapangan yang aktif di sistem (sinkron dengan Admin Kasir & MySQL).
+        Daftar seluruh pemesanan Meeting Room yang aktif di sistem (sinkron dengan Admin Kasir & MySQL).
       </div>
     </div>
 
@@ -283,27 +284,46 @@ export default function ScheduleTab({
                 {b.status || 'Lunas'}
               </td>
               <td style={{ padding: '0.8rem 0.6rem' }}>
-                <button
-                  onClick={async () => {
-                    const detail = await api.getBookingById(b.id);
-                    if (detail.success) {
-                      setWalkInSuccessTicket(detail.data);
-                      setActiveTab('booking-baru');
-                    }
-                  }}
-                  style={{
-                    padding: '0.35rem 0.7rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Tiket & PIN
-                </button>
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'nowrap' }}>
+                  <button
+                    onClick={async () => {
+                      const detail = await api.getBookingById(b.id);
+                      if (detail.success) {
+                        setWalkInSuccessTicket(detail.data);
+                        setActiveTab('booking-baru');
+                      }
+                    }}
+                    style={{
+                      padding: '0.35rem 0.7rem',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#0f172a',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Tiket QR &amp; PIN
+                  </button>
+                  {handleDeleteBooking && (
+                    <button
+                      onClick={() => handleDeleteBooking(b)}
+                      style={{
+                        padding: '0.35rem 0.7rem',
+                        borderRadius: '6px',
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))

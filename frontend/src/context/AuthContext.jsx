@@ -85,7 +85,7 @@ export function AuthProvider({ children }) {
 
   const register = async ({ name, email, password, phone }) => {
     const res = await api.register({ name, email, password, phone });
-    return saveSession(res);
+    return res;
   };
 
   const loginWithGoogle = async ({ email, name, phone }) => {

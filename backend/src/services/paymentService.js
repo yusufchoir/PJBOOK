@@ -1,19 +1,56 @@
+const QRCode = require('qrcode');
 const db = require('../db');
 const ticketService = require('./ticketService');
 const notificationService = require('./notificationService');
 const { SETTINGS } = require('../config/constants');
 
+const DUMMY_QRIS_STATIC =
+  '00020101021126580014ID.CO.QRIS.WWW0215ID10202600000010303UME5204739453033605802ID5914PJBOOKING DEMO6007JAKARTA61051011063040000';
+
 class PaymentService {
-  /**
-   * Bangkitkan Referensi Pembayaran Otomatis yang unik
-   */
-  generateAutoPaymentRef() {
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    return `AUTO-${Date.now().toString().slice(-8)}-${rand}`;
+  computeCRC16(str) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= str.charCodeAt(i) << 8;
+      for (let j = 0; j < 8; j++) {
+        if ((crc & 0x8000) !== 0) {
+          crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+        } else {
+          crc = (crc << 1) & 0xFFFF;
+        }
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+  }
+
+  buildDynamicQrisPayload(staticQris, amount) {
+    const src = (staticQris && staticQris.startsWith('000201')) ? staticQris : DUMMY_QRIS_STATIC;
+    const crcIdx = src.lastIndexOf('6304');
+    let base = crcIdx !== -1 ? src.slice(0, crcIdx) : src;
+    base = base.replace('010211', '010212');
+
+    const cleanAmount = String(Math.round(Number(amount) || 0));
+    const tag54 = `54${String(cleanAmount.length).padStart(2, '0')}${cleanAmount}`;
+    const tag58Idx = base.indexOf('5802ID');
+    const dynamicBody = tag58Idx !== -1
+      ? `${base.slice(0, tag58Idx)}${tag54}${base.slice(tag58Idx)}`
+      : `${base}${tag54}`;
+
+    const payloadForCrc = `${dynamicBody}6304`;
+    const crc = this.computeCRC16(payloadForCrc);
+    return `${payloadForCrc}${crc}`;
   }
 
   /**
-   * Inisialisasi Pembayaran Otomatis untuk Booking baru
+   * Bangkitkan Referensi Pembayaran QRIS yang unik
+   */
+  generateAutoPaymentRef() {
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    return `QRIS-${Date.now().toString().slice(-8)}-${rand}`;
+  }
+
+  /**
+   * Inisialisasi Pembayaran QRIS Dinamis untuk Booking baru
    */
   async createAutoPayment(booking) {
     const paymentRef = this.generateAutoPaymentRef();
@@ -22,15 +59,34 @@ class PaymentService {
     const payment = await db.payments.create({
       id: `PAY-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 90)}`,
       booking_id: booking.id,
-      payment_method: 'AUTO_PAYMENT',
-      va_bank: 'AUTO',
+      payment_method: 'QRIS',
+      va_bank: 'QRIS',
       va_number: paymentRef,
       amount: booking.total_price,
       expired_at: expiredAt,
       status: 'UNPAID'
     });
 
-    return payment;
+    const staticQris = (process.env.QRIS_STATIC_STRING || '').trim();
+    const qrisPayload = this.buildDynamicQrisPayload(staticQris, booking.total_price);
+    let qrisQrUrl = null;
+    try {
+      qrisQrUrl = await QRCode.toDataURL(qrisPayload, {
+        errorCorrectionLevel: 'M',
+        margin: 2,
+        width: 280,
+        color: { dark: '#0f2942', light: '#ffffff' }
+      });
+    } catch (err) {
+      console.error('[QRIS QR Generate Error]', err.message);
+    }
+
+    return {
+      ...payment,
+      qris_qr_url: qrisQrUrl,
+      qris_payload: qrisPayload,
+      is_dynamic_qris: Boolean(qrisQrUrl)
+    };
   }
 
   /**

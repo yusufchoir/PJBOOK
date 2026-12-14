@@ -166,6 +166,14 @@ export const api = {
     return res.json();
   },
 
+  async deleteBooking(id) {
+    const res = await fetch(`${API_BASE}/bookings/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // PAYMENTS
   async simulatePayment(paymentId) {
     const res = await fetch(`${API_BASE}/payments/${paymentId}/simulate-pay`, {
@@ -328,6 +336,13 @@ export const api = {
 
   async getMemberById(id) {
     const res = await fetch(`${API_BASE}/members/${id}`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async getMemberQris(id, months = 1) {
+    const res = await fetch(`${API_BASE}/members/${id}/qris?months=${months}`, {
       headers: getAuthHeaders()
     });
     return res.json();

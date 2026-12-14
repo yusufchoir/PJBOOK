@@ -12,11 +12,15 @@ export default function SuperAdminModals({
   handleSaveCourt,
   userModalOpen,
   setUserModalOpen,
+  editingUser,
+  setEditingUser,
   userForm,
   setUserForm,
   handleSaveUser,
   memberModalOpen,
   setMemberModalOpen,
+  memberQrisModal,
+  setMemberQrisModal,
   editingMember,
   memberForm,
   setMemberForm,
@@ -301,7 +305,9 @@ export default function SuperAdminModals({
       color: '#0f172a',
       boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
     }}>
-      <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem', color: '#0f172a' }}>Tambah Pengguna / Staf Baru</h3>
+      <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem', color: '#0f172a' }}>
+        {editingUser ? 'Edit Data Pengguna' : 'Tambah Pengguna / Staf Baru'}
+      </h3>
       <form onSubmit={handleSaveUser} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
         <div>
           <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>NAMA LENGKAP *</label>
@@ -323,11 +329,38 @@ export default function SuperAdminModals({
             onChange={(e) => setUserForm(prev => ({ ...prev, email: e.target.value }))}
           />
         </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div>
+            <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>ROLE AKSES *</label>
+            <select
+              style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              value={userForm.role}
+              onChange={(e) => setUserForm(prev => ({ ...prev, role: e.target.value }))}
+            >
+              <option value="CUSTOMER">CUSTOMER</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>TELEPON / WHATSAPP</label>
+            <input
+              type="text"
+              placeholder="0812..."
+              style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              value={userForm.phone || ''}
+              onChange={(e) => setUserForm(prev => ({ ...prev, phone: e.target.value }))}
+            />
+          </div>
+        </div>
         <div>
-          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>PASSWORD *</label>
+          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>
+            {editingUser ? 'PASSWORD BARU (OPSIONAL)' : 'PASSWORD *'}
+          </label>
           <input
             type="password"
-            required
+            required={!editingUser}
+            placeholder={editingUser ? 'Kosongkan jika tidak ingin diubah' : 'Minimal 6 karakter'}
             style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
             value={userForm.password}
             onChange={(e) => setUserForm(prev => ({ ...prev, password: e.target.value }))}
@@ -336,7 +369,10 @@ export default function SuperAdminModals({
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
           <button
             type="button"
-            onClick={() => setUserModalOpen(false)}
+            onClick={() => {
+              setUserModalOpen(false);
+              if (setEditingUser) setEditingUser(null);
+            }}
             style={{ padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}
           >
             Batal
@@ -349,6 +385,78 @@ export default function SuperAdminModals({
           </button>
         </div>
       </form>
+    </div>
+  </div>
+)}
+
+{/* MODAL: PEMBAYARAN QRIS DINAMIS MEMBER */}
+{memberQrisModal && (
+  <div style={{
+    position: 'fixed',
+    inset: 0,
+    background: 'rgba(15, 23, 42, 0.58)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 120,
+    padding: '1rem'
+  }}>
+    <div style={{
+      maxWidth: '430px',
+      width: '100%',
+      background: '#ffffff',
+      borderRadius: '18px',
+      padding: '1.5rem',
+      color: '#0f172a',
+      borderTop: '4px solid #0f2942',
+      boxShadow: '0 24px 48px rgba(15, 23, 42, 0.25)',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '1rem'
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0f2942' }}>
+          {memberQrisModal.title}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setMemberQrisModal(null)}
+          style={{ border: 'none', background: '#f1f5f9', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer', fontWeight: 700 }}
+        >
+          ×
+        </button>
+      </div>
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem', textAlign: 'center' }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f2942', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+          QRIS • {memberQrisModal.qrisPayment.merchant_name || 'PJBOOKING (QRIS DUMMY)'}
+        </div>
+        {memberQrisModal.qrisPayment.qris_qr_url && (
+          <img
+            src={memberQrisModal.qrisPayment.qris_qr_url}
+            alt="QRIS Pembayaran Member"
+            style={{ width: '230px', height: '230px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '10px', background: '#fff', padding: '6px', border: '1px solid #cbd5e1' }}
+          />
+        )}
+        <div style={{ marginTop: '0.65rem', fontSize: '1.35rem', fontWeight: 800, color: '#0f2942' }}>
+          Rp {Number(memberQrisModal.qrisPayment.amount || 0).toLocaleString('id-ID')}
+        </div>
+        <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.15rem' }}>
+          Ref: {memberQrisModal.qrisPayment.ref_code}
+        </div>
+      </div>
+      <div style={{ fontSize: '0.8rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.25rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '10px' }}>
+        <div>Member: <strong>{memberQrisModal.member?.name}</strong> ({memberQrisModal.member?.member_code})</div>
+        <div>Paket: <strong>{memberQrisModal.member?.package_name}</strong></div>
+        <div>Masa Aktif: <strong>{memberQrisModal.member?.start_date} s/d {memberQrisModal.member?.end_date}</strong></div>
+      </div>
+      <div style={{ display: 'flex', gap: '0.6rem' }}>
+        <button type="button" onClick={() => window.print()} style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}>
+          Cetak QRIS
+        </button>
+        <button type="button" onClick={() => setMemberQrisModal(null)} style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', border: 'none', background: '#0f2942', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}>
+          Selesai / Tutup
+        </button>
+      </div>
     </div>
   </div>
 )}
@@ -426,9 +534,8 @@ export default function SuperAdminModals({
                 setMemberForm(prev => ({ ...prev, package_name: pkg, monthly_price: price }));
               }}
             >
-              <option value="Member Padel Bulanan Reguler (Fixed Rate)">Padel Bulanan Reguler (Rp 850rb)</option>
-              <option value="Member Padel Bulanan VIP (Fixed Rate)">Padel Bulanan VIP (Rp 1.25jt)</option>
-              <option value="Member Padel Khusus Komunitas">Member Padel Khusus Komunitas</option>
+              <option value="Meeting Room Reguler">Meeting Room Reguler (Rp 850rb)</option>
+              <option value="Meeting Room VIP">Meeting Room VIP (Rp 1.25jt)</option>
             </select>
           </div>
           <div>

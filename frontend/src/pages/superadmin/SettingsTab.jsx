@@ -2,9 +2,13 @@ import React from 'react';
 import { Plus } from 'lucide-react';
 
 export default function SettingsTab({
+  user,
   staffUsers,
   iotLogs,
-  setUserModalOpen
+  setUserModalOpen,
+  setEditingUser,
+  setUserForm,
+  handleDeleteUser
 }) {
   return (
 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
@@ -19,7 +23,11 @@ export default function SettingsTab({
         Manajemen Pengguna & Staf Admin
       </h2>
       <button
-        onClick={() => setUserModalOpen(true)}
+        onClick={() => {
+          if (setEditingUser) setEditingUser(null);
+          if (setUserForm) setUserForm({ name: '', email: '', password: '', role: 'ADMIN', phone: '' });
+          setUserModalOpen(true);
+        }}
         style={{
           background: '#12233d',
           color: '#ffffff',
@@ -42,7 +50,7 @@ export default function SettingsTab({
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-            {['ID', 'Nama Lengkap', 'Email', 'Role Akses', 'Telepon'].map(h => (
+            {['ID', 'Nama Lengkap', 'Email', 'Role Akses', 'Telepon', 'Aksi'].map(h => (
               <th key={h} style={{ textAlign: 'left', padding: '0.65rem 0.5rem', fontSize: '0.76rem', color: '#64748b' }}>{h}</th>
             ))}
           </tr>
@@ -55,6 +63,56 @@ export default function SettingsTab({
               <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.82rem', color: '#475569' }}>{u.email}</td>
               <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.76rem', fontWeight: 700, color: '#0284c7' }}>{u.role}</td>
               <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.82rem', color: '#475569' }}>{u.phone || '-'}</td>
+              <td style={{ padding: '0.7rem 0.5rem' }}>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (setEditingUser) setEditingUser(u);
+                      if (setUserForm) {
+                        setUserForm({
+                          name: u.name || '',
+                          email: u.email || '',
+                          password: '',
+                          role: u.role || 'CUSTOMER',
+                          phone: u.phone || ''
+                        });
+                      }
+                      setUserModalOpen(true);
+                    }}
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#0f172a',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Edit
+                  </button>
+                  {handleDeleteUser && Number(u.id) !== Number(user?.id) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteUser(u)}
+                      style={{
+                        padding: '0.3rem 0.65rem',
+                        borderRadius: '6px',
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>

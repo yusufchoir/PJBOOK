@@ -2,6 +2,7 @@ const db = require('../db');
 const paymentService = require('../services/paymentService');
 const ticketService = require('../services/ticketService');
 const notificationService = require('../services/notificationService');
+const hikvisionService = require('../services/hikvisionService');
 const { ROLES } = require('../config/constants');
 
 function isBookingOwner(booking, user) {
@@ -32,6 +33,7 @@ class BookingController {
     this.walkIn = this.walkIn.bind(this);
     this.getAll = this.getAll.bind(this);
     this.getById = this.getById.bind(this);
+    this.delete = this.delete.bind(this);
   }
 
   /**
@@ -59,8 +61,8 @@ class BookingController {
       }
 
       const duration = Number(duration_hours);
-      if (duration < 1 || duration > 6) {
-        return res.status(400).json({ success: false, message: 'Durasi booking minimal 1 jam dan maksimal 6 jam.' });
+      if (duration < 1 || duration > 12) {
+        return res.status(400).json({ success: false, message: 'Durasi booking minimal 1 jam dan maksimal 12 jam.' });
       }
 
       const court = await db.courts.findById(court_id);
@@ -131,6 +133,8 @@ class BookingController {
             payment_method: payment.payment_method,
             va_bank: payment.va_bank,
             va_number: payment.va_number,
+            qris_qr_url: payment.qris_qr_url,
+            is_dynamic_qris: Boolean(payment.is_dynamic_qris),
             amount: payment.amount,
             expired_at: payment.expired_at,
             status: payment.status
@@ -297,6 +301,40 @@ class BookingController {
           ticket: ticketData
         }
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * 5. Hapus Data Jadwal Booking (Admin & Super Admin)
+   */
+  async delete(req, res, next) {
+    try {
+      const { id } = req.params;
+      const booking = await db.bookings.findById(id);
+      if (!booking) {
+        return res.status(404).json({ success: false, message: 'Data jadwal booking tidak ditemukan.' });
+      }
+
+      if (booking.ticket) {
+        try {
+          const device = await db.iotDevices.findByCourtId(booking.court_id);
+          if (device) {
+            const empNo = hikvisionService.generateEmployeeNo(booking.ticket.id, booking.id, booking.ticket.pin_code);
+            await hikvisionService.revokeTicketFromTerminal(device, empNo);
+          }
+        } catch (err) {
+          console.warn('[Hikvision Revoke Notice]', err.message);
+        }
+      }
+
+      const deleted = await db.bookings.delete(id);
+      if (!deleted) {
+        return res.status(404).json({ success: false, message: 'Gagal menghapus data jadwal booking.' });
+      }
+
+      res.json({ success: true, message: `Jadwal booking ${id} berhasil dihapus.` });
     } catch (err) {
       next(err);
     }

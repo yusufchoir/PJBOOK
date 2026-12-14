@@ -25,16 +25,18 @@ export default function CustomerBookingPage({
     return `${String(h).padStart(2, '0')}:00`;
   });
   const [durationHours, setDurationHours] = useState(2);
-  const [telegramChatId, setTelegramChatId] = useState('');
+  const [vaBank] = useState('QRIS');
 
   // Available Slots for selected court & date
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
-  // Booking Flow Steps: 'FORM' | 'TICKET'
+  // Booking Flow Steps: 'FORM' | 'PAYMENT' | 'TICKET'
   const [step, setStep] = useState('FORM');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [bookingResult, setBookingResult] = useState(null);
   const [ticketData, setTicketData] = useState(null);
+  const [copiedVa, setCopiedVa] = useState(false);
 
   // Load Courts
   useEffect(() => {
@@ -120,22 +122,17 @@ export default function CustomerBookingPage({
         customer_name: customerName,
         customer_phone: customerPhone,
         customer_email: customerEmail,
-        telegram_chat_id: telegramChatId.trim() || undefined,
         court_id: selectedCourt.id,
         booking_date: bookingDate,
         start_time: startTime,
         duration_hours: durationHours,
-        auto_pay: true
+        va_bank: vaBank,
+        auto_pay: false
       });
 
-      if (res.success && res.data?.booking) {
-        setTicketData({
-          ...res.data.booking,
-          payment: res.data.payment,
-          ticket: res.data.ticket,
-          notification: res.data.notification
-        });
-        setStep('TICKET');
+      if (res.success) {
+        setBookingResult(res.data);
+        setStep('PAYMENT');
       } else {
         alert(res.message || 'Pemesanan gagal.');
       }
@@ -143,6 +140,33 @@ export default function CustomerBookingPage({
       alert('Terjadi kesalahan saat memproses booking.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSimulatePayment = async () => {
+    if (!bookingResult || !bookingResult.payment) return;
+    try {
+      const res = await api.simulatePayment(bookingResult.payment.id);
+      if (res.success) {
+        // Fetch full booking detail including ticket and QR image
+        const detail = await api.getBookingById(bookingResult.booking.id);
+        if (detail.success) {
+          setTicketData(detail.data);
+          setStep('TICKET');
+        }
+      } else {
+        alert('Simulasi pembayaran gagal.');
+      }
+    } catch (err) {
+      alert('Gagal menyimulasikan pembayaran.');
+    }
+  };
+
+  const copyVa = () => {
+    if (bookingResult?.payment?.va_number) {
+      navigator.clipboard.writeText(bookingResult.payment.va_number);
+      setCopiedVa(true);
+      setTimeout(() => setCopiedVa(false), 2000);
     }
   };
 
@@ -163,7 +187,7 @@ export default function CustomerBookingPage({
                     key={c.id}
                     onClick={() => setSelectedCourt(c)}
                     style={{
-                      background: isSelected ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-card)',
+                      background: isSelected ? 'rgba(15, 41, 66, 0.05)' : 'var(--bg-card)',
                       border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--border-subtle)'}`,
                       borderRadius: '16px',
                       padding: '1rem',
@@ -196,7 +220,7 @@ export default function CustomerBookingPage({
                                 width: '132px',
                                 height: '95px',
                                 borderRadius: '12px',
-                                background: 'rgba(255,255,255,0.06)',
+                                background: '#f1f5f9',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -223,7 +247,7 @@ export default function CustomerBookingPage({
                                       borderRadius: '4px',
                                       objectFit: 'cover',
                                       cursor: 'pointer',
-                                      border: activeIdx === pIdx ? '2px solid var(--primary)' : '1px solid rgba(255,255,255,0.2)',
+                                      border: activeIdx === pIdx ? '2px solid var(--primary)' : '1px solid #cbd5e1',
                                       flexShrink: 0
                                     }}
                                   />
@@ -282,7 +306,7 @@ export default function CustomerBookingPage({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 <div className="form-group">
-                  <label className="form-label">NO. HP / KONTAK TELEGRAM *</label>
+                  <label className="form-label">NO. WHATSAPP (AKTIF) *</label>
                   <input
                     type="tel"
                     required
@@ -320,31 +344,32 @@ export default function CustomerBookingPage({
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">DURASI BOOKING *</label>
+                  <label className="form-label">DURASI BOOKING (MAX 12 JAM) *</label>
                   <select 
                     className="form-select"
                     value={durationHours}
                     onChange={(e) => setDurationHours(Number(e.target.value))}
                   >
-                    <option value={1}>1 Jam (1 Sesi)</option>
-                    <option value={2}>2 Jam (2 Sesi)</option>
-                    <option value={3}>3 Jam (3 Sesi)</option>
-                    <option value={4}>4 Jam (4 Sesi)</option>
+                    {Array.from({ length: 12 }, (_, idx) => idx + 1).map(h => (
+                      <option key={h} value={h}>
+                        {h} Jam ({h} Sesi)
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               {/* Interactive Slot Selector */}
               <div className="form-group">
-                <label className="form-label">PILIH JAM MULAI SESI *</label>
+                <label className="form-label">PILIH JAM MULAI SESI (24 JAM) *</label>
                 {loadingSlots ? (
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Memuat slot jam tersedia...</div>
                 ) : (
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))',
-                    gap: '0.5rem',
-                    maxHeight: '140px',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))',
+                    gap: '0.45rem',
+                    maxHeight: '195px',
                     overflowY: 'auto',
                     padding: '0.25rem'
                   }}>
@@ -370,12 +395,12 @@ export default function CustomerBookingPage({
                             background: isSelected 
                               ? 'var(--primary)' 
                               : !isSlotValid 
-                                ? '#1e293b' 
-                                : '#0f172a',
+                                ? '#e2e8f0' 
+                                : '#f8fafc',
                             color: isSelected 
-                              ? '#fff' 
+                              ? '#ffffff' 
                               : !isSlotValid 
-                                ? '#64748b' 
+                                ? '#94a3b8' 
                                 : 'var(--text-main)',
                             fontSize: '0.85rem',
                             fontWeight: 600,
@@ -392,40 +417,34 @@ export default function CustomerBookingPage({
                 )}
               </div>
 
-              {/* Telegram Chat ID (Opsional) & Info Pembayaran Otomatis */}
+              {/* Payment Gateway: QRIS Only */}
               <div className="form-group">
-                <label className="form-label">TELEGRAM CHAT ID (OPSIONAL — NOTIFIKASI E-TIKET)</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="Contoh: 123456789 (kosongkan untuk dikirim ke grup Telegram arena)"
-                  value={telegramChatId}
-                  onChange={(e) => setTelegramChatId(e.target.value)}
-                />
-              </div>
-
-              <div style={{
-                background: 'rgba(16, 185, 129, 0.08)',
-                border: '1px solid rgba(16, 185, 129, 0.35)',
-                borderRadius: '12px',
-                padding: '0.9rem 1rem',
-                marginBottom: '1rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem'
-              }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)' }}>
-                  ⚡ Pembayaran Otomatis &amp; Notifikasi Telegram
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                  Pembayaran diproses otomatis secara instan saat pemesanan dikonfirmasi. E-Tiket QR Code langsung terbit dan notifikasi dikirim ke Telegram.
+                <label className="form-label">METODE PEMBAYARAN *</label>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  padding: '0.8rem 1rem',
+                  borderRadius: '11px',
+                  border: '1.5px solid var(--primary)',
+                  background: 'rgba(15, 41, 66, 0.05)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <QrCode size={22} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--primary)' }}>QRIS (Quick Response Code Indonesian Standard)</div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Mendukung semua M-Banking &amp; E-Wallet (GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BNI, BRI)</div>
+                    </div>
+                  </div>
+                  <span className="badge badge-info">AKTIF</span>
                 </div>
               </div>
 
               {/* Order Summary Box */}
               <div style={{
-                background: '#090d16',
-                border: '1px solid var(--border-subtle)',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
                 borderRadius: '12px',
                 padding: '1rem',
                 marginBottom: '1.25rem'
@@ -464,15 +483,144 @@ export default function CustomerBookingPage({
                 className="btn btn-primary btn-lg"
                 style={{ width: '100%' }}
               >
-                <CreditCard size={20} />
-                {isSubmitting ? 'Memproses Pembayaran Otomatis...' : 'Bayar Otomatis & Terbitkan E-Tiket'}
+                <QrCode size={20} />
+                {isSubmitting ? 'Memproses Pemesanan...' : 'Lanjut ke Pembayaran QRIS'}
               </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* STEP 2: E-TICKET GENERATED & QR CODE DISPLAY */}
+      {/* STEP 2: QRIS PAYMENT SCREEN */}
+      {step === 'PAYMENT' && bookingResult && (
+        <div style={{ maxWidth: '640px', margin: '0 auto', width: '100%' }}>
+          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <div style={{ textAlign: 'center' }}>
+              <span className="badge badge-warning" style={{ marginBottom: '0.5rem' }}>
+                <Clock size={14} /> Menunggu Pembayaran
+              </span>
+              <h2>Selesaikan Pembayaran QRIS</h2>
+              <p>Scan QR Code QRIS di bawah ini melalui aplikasi M-Banking atau E-Wallet Anda.</p>
+            </div>
+
+            {/* QRIS Detail Box */}
+            <div style={{
+              background: '#f8fafc',
+              borderRadius: '16px',
+              border: '1px solid #e2e8f0',
+              padding: '1.5rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-dim)' }}>Metode Pembayaran</span>
+                <span className="badge badge-info">QRIS</span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.65rem', padding: '0.5rem 0' }}>
+                <div style={{
+                  background: '#ffffff',
+                  padding: '1rem',
+                  borderRadius: '16px',
+                  border: '1px solid #cbd5e1',
+                  boxShadow: '0 6px 18px rgba(15, 41, 66, 0.08)',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f2942', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+                    QRIS • PJBOOKING (DUMMY / SIMULASI)
+                  </div>
+                  <img
+                    src={bookingResult.payment.qris_qr_url || '/qris-payment.jpg'}
+                    alt="QRIS Pembayaran"
+                    style={{ width: '240px', height: '240px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '8px' }}
+                  />
+                  {bookingResult.payment.is_dynamic_qris && (
+                    <div style={{
+                      marginTop: '0.5rem',
+                      display: 'inline-block',
+                      background: '#ecfdf5',
+                      color: '#047857',
+                      border: '1px solid #a7f3d0',
+                      borderRadius: '999px',
+                      padding: '2px 10px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700
+                    }}>
+                      ✓ QRIS Dinamis — Nominal Rp {Number(bookingResult.payment.amount).toLocaleString('id-ID')} otomatis terisi
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.45rem' }}>
+                    Scan menggunakan GoPay, OVO, DANA, ShopeePay, atau M-Banking
+                  </div>
+                </div>
+
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  padding: '0.6rem 0.9rem',
+                  borderRadius: '10px'
+                }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, fontFamily: 'monospace', color: 'var(--primary)' }}>
+                    Ref: {bookingResult.payment.va_number}
+                  </span>
+                  <button onClick={copyVa} className="btn btn-secondary btn-sm">
+                    <Copy size={14} /> {copiedVa ? 'Tersalin!' : 'Salin Ref'}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-dim)' }}>Total Tagihan</span>
+                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f2942' }}>
+                  Rp {Number(bookingResult.payment.amount).toLocaleString('id-ID')}
+                </span>
+              </div>
+
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
+                Nomor Booking: <strong>{bookingResult.booking.id}</strong> | Pemesan: <strong>{bookingResult.booking.customer_name}</strong>
+              </div>
+            </div>
+
+            {/* Instant Simulation Action (Payment Gateway Webhook simulator) */}
+            <div style={{
+              background: '#f0f9ff',
+              border: '1px dashed #0e7490',
+              borderRadius: '12px',
+              padding: '1.25rem',
+              textAlign: 'center'
+            }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.25rem' }}>
+                ⚡ Mode Simulasi Payment Gateway Real-Time
+              </div>
+              <p style={{ fontSize: '0.8rem', marginBottom: '1rem' }}>
+                Di lingkungan pengujian ini, Anda dapat menekan tombol di bawah untuk menyimulasikan notifikasi Webhook sukses dari perbankan secara instan!
+              </p>
+              <button
+                onClick={handleSimulatePayment}
+                className="btn btn-primary"
+                style={{ width: '100%', fontSize: '1rem' }}
+              >
+                <CheckCircle2 size={18} /> Simulasi Pembayaran Berhasil (Trigger Webhook)
+              </button>
+            </div>
+
+            <button
+              onClick={() => setStep('FORM')}
+              className="btn btn-secondary"
+              style={{ width: '100%' }}
+            >
+              Kembali ke Pemesanan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: E-TICKET GENERATED & QR CODE DISPLAY */}
       {step === 'TICKET' && ticketData && (
         <div style={{ maxWidth: '680px', margin: '0 auto', width: '100%' }}>
           <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -482,8 +630,8 @@ export default function CustomerBookingPage({
                 width: '64px',
                 height: '64px',
                 borderRadius: '50%',
-                background: 'rgba(16, 185, 129, 0.2)',
-                color: 'var(--primary)',
+                background: '#ecfdf5',
+                color: '#047857',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -495,19 +643,20 @@ export default function CustomerBookingPage({
               <p>Tiket akses IoT pintu otomatis Anda telah aktif dan siap digunakan.</p>
             </div>
 
-            {/* Visual E-Ticket Card */}
+            {/* Visual E-Ticket Card (Executive Corporate Smart Pass) */}
             <div style={{
-              background: 'linear-gradient(135deg, #090d16 0%, #131c31 100%)',
-              border: '2px solid rgba(16, 185, 129, 0.4)',
+              background: 'linear-gradient(135deg, #0f2942 0%, #164e63 100%)',
+              border: '1px solid rgba(15, 41, 66, 0.25)',
               borderRadius: '20px',
               padding: '1.75rem',
-              boxShadow: 'var(--shadow-glow)',
+              color: '#f8fafc',
+              boxShadow: '0 16px 36px -10px rgba(15, 41, 66, 0.35)',
               position: 'relative'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.16)', paddingBottom: '1rem' }}>
                 <div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 800 }}>PatraBooking Smart Pass</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>ID: {ticketData.id}</div>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ffffff' }}>PatraBooking Smart Pass</div>
+                  <div style={{ fontSize: '0.75rem', color: 'rgba(226, 232, 240, 0.75)' }}>ID: {ticketData.id}</div>
                 </div>
                 <span className="badge badge-success">Tiket Aktif</span>
               </div>
@@ -546,91 +695,71 @@ export default function CustomerBookingPage({
                   </div>
                 </div>
 
-                {/* QR Access Info & Schedule */}
+                {/* PIN 6-Digit & Schedule */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>METODE AKSES PINTU:</div>
+                    <div style={{ fontSize: '0.75rem', color: 'rgba(226, 232, 240, 0.72)' }}>PIN AKSES PINTU (6 DIGIT KEYPAD):</div>
                     <div style={{
-                      fontSize: '1.1rem',
+                      fontSize: '2.1rem',
                       fontWeight: 800,
-                      color: 'var(--primary)',
-                      marginTop: '0.15rem'
+                      fontFamily: 'monospace',
+                      letterSpacing: '0.2em',
+                      color: '#67e8f9',
+                      marginTop: '0.1rem'
                     }}>
-                      QR Code Only (1 Pintu Utama Hikvision)
+                      {ticketData.ticket?.pin_code || '------'}
                     </div>
                   </div>
 
                   <div style={{ fontSize: '0.85rem' }}>
-                    <div style={{ color: 'var(--text-dim)' }}>Lapangan:</div>
-                    <strong style={{ color: '#fff' }}>{ticketData.court_name}</strong>
+                    <div style={{ color: 'rgba(226, 232, 240, 0.72)' }}>Ruangan / Fasilitas:</div>
+                    <strong style={{ color: '#ffffff' }}>{ticketData.court_name}</strong>
                   </div>
 
                   <div style={{ fontSize: '0.85rem' }}>
-                    <div style={{ color: 'var(--text-dim)' }}>Jadwal Main:</div>
-                    <span style={{ color: 'var(--accent-cyan)' }}>
+                    <div style={{ color: 'rgba(226, 232, 240, 0.72)' }}>Jadwal Sesi:</div>
+                    <span style={{ color: '#bae6fd', fontWeight: 600 }}>
                       {ticketData.booking_date} | {ticketData.start_time.slice(0,5)} - {ticketData.end_time.slice(0,5)} WIB
                     </span>
                   </div>
 
                   <div style={{
                     fontSize: '0.75rem',
-                    background: 'rgba(255,255,255,0.05)',
-                    padding: '0.5rem 0.75rem',
+                    background: 'rgba(255,255,255,0.1)',
+                    padding: '0.55rem 0.75rem',
                     borderRadius: '8px',
-                    color: 'var(--text-muted)'
+                    color: '#e2e8f0'
                   }}>
-                    ℹ️ Pintu utama otomatis terbuka <strong>15 menit sebelum</strong> sesi hingga <strong>10 menit setelah</strong> sesi selesai dengan scan QR Code.
+                    ℹ️ Pintu utama otomatis terbuka <strong>15 menit sebelum</strong> sesi hingga <strong>10 menit setelah</strong> sesi selesai melalui <strong>Scan QR Code</strong> atau <strong>Ketik PIN 6 Digit</strong>.
                   </div>
                 </div>
               </div>
 
               {/* Customer footer */}
-              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-dim)' }}>
-                <span>Pemesan: <strong>{ticketData.customer_name}</strong></span>
-                <span>Token QR: <code>{ticketData.ticket?.qr_token}</code></span>
+              <div style={{ borderTop: '1px solid rgba(255,255,255,0.16)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'rgba(226, 232, 240, 0.82)' }}>
+                <span>Pemesan: <strong style={{ color: '#fff' }}>{ticketData.customer_name}</strong></span>
+                <span>Token QR: <code style={{ color: '#bae6fd' }}>{ticketData.ticket?.qr_token}</code></span>
               </div>
             </div>
 
             {/* Status Integrasi Terminal Fisik Hikvision */}
             <div style={{
-              background: '#042f2e',
-              border: '1px solid #14b8a6',
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
               borderRadius: '12px',
               padding: '1rem',
-              color: '#ccfbf1',
+              color: '#166534',
               fontSize: '0.86rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.4rem'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#2dd4bf' }}>
-                <CheckCircle2 size={18} /> QR Code Terdaftar di 1 Pintu Utama Hikvision!
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#047857' }}>
+                <CheckCircle2 size={18} /> QR Code &amp; PIN 6-Digit Terdaftar di 1 Pintu Utama Hikvision!
               </div>
-              <div style={{ fontSize: '0.82rem', color: '#99f6e4', lineHeight: 1.45 }}>
-                QR Code tiket Anda telah otomatis disinkronkan ke Terminal Fisik <strong>Hikvision DS-K1T342MFX</strong> (1 Pintu Utama).
-                Sentuh icon <strong>QR Code</strong> di layar mesin lalu arahkan QR Code ini ke kamera untuk membuka pintu.
-              </div>
-            </div>
-
-            {/* Status Notifikasi Telegram */}
-            <div style={{
-              background: 'rgba(14, 165, 233, 0.1)',
-              border: '1px solid rgba(56, 189, 248, 0.35)',
-              borderRadius: '12px',
-              padding: '0.95rem 1rem',
-              color: '#bae6fd',
-              fontSize: '0.84rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.3rem'
-            }}>
-              <div style={{ fontWeight: 800, color: '#38bdf8' }}>
-                📨 Notifikasi Telegram ({ticketData.notification?.mode === 'LIVE' ? 'Terkirim via Bot Telegram' : 'Tercatat di Log Sistem'})
-              </div>
-              <div style={{ fontSize: '0.78rem', color: '#e0f2fe', lineHeight: 1.45 }}>
-                {ticketData.notification?.mode === 'LIVE'
-                  ? `Detail E-Tiket & kode akses pintu telah dikirim ke Telegram (${ticketData.notification?.sent_to}).`
-                  : 'Detail E-Tiket telah dicatat untuk notifikasi Telegram. Setel TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID agar terkirim langsung ke Bot Telegram.'}
+              <div style={{ fontSize: '0.82rem', color: '#166534', lineHeight: 1.45 }}>
+                Akses <strong>QR Code</strong> dan <strong>PIN {ticketData.ticket?.pin_code}</strong> telah otomatis disinkronkan ke Terminal Fisik <strong>Hikvision DS-K1T342MFX</strong> (1 Pintu Utama).
+                Anda dapat membuka pintu dengan <strong>memindai QR Code</strong> pada kamera mesin atau <strong>mengetik PIN 6 digit</strong> pada keypad layar sentuh.
               </div>
             </div>
 
@@ -649,6 +778,7 @@ export default function CustomerBookingPage({
               onClick={() => {
                 setStep('FORM');
                 setTicketData(null);
+                setBookingResult(null);
               }}
               className="btn btn-outline"
               style={{ width: '100%' }}

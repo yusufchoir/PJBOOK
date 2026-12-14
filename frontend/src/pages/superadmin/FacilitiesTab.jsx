@@ -18,11 +18,8 @@ export default function FacilitiesTab({
   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
     <div>
       <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
-        Manajemen Jenis Lapangan, Harga &amp; 1 Pintu Hikvision (QR Code Only)
+        Management Jenis Meeting Room
       </h2>
-      <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
-        Tambahkan jenis lapangan &amp; tarif per jam. Semua lapangan menggunakan 1 pintu akses Hikvision DS-K1T342MFX (QR Code tanpa PIN).
-      </div>
     </div>
     <button
       onClick={() => {
@@ -30,7 +27,7 @@ export default function FacilitiesTab({
         setCourtForm({
           code: `CRT-${String(courts.length + 1).padStart(2, '0')}`,
           name: '',
-          category: 'Padel',
+          category: 'Meeting Room',
           hourly_rate: 150000,
           open_time: '07:00:00',
           close_time: '23:00:00',

@@ -97,7 +97,7 @@ describe('Auto Payment, Telegram Notification, Booking Ownership & Webhook', () 
 
       assert.equal(body.data.booking.status, 'CONFIRMED');
       assert.equal(body.data.payment.status, 'PAID');
-      assert.equal(body.data.payment.payment_method, 'AUTO_PAYMENT');
+      assert.equal(body.data.payment.payment_method, 'QRIS');
       assert.ok(body.data.ticket.qr_token);
       assert.equal(body.data.notification.channel, 'TELEGRAM');
       assert.equal(body.data.notification.mode, 'LIVE');

@@ -46,7 +46,7 @@ export default function SuperAdminTopbar({
     gap: '1rem'
   }}>
     <h1 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#ffffff', margin: 0, letterSpacing: '-0.01em' }}>
-      Dashboard Pemesanan Lapangan
+      Dashboard Pemesanan Meeting Room
     </h1>
 
     {/* Right Notification Bells & User Profile */}
