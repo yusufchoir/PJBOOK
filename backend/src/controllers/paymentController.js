@@ -102,6 +102,37 @@ class PaymentController {
   }
 
   /**
+   * Approval Pembayaran Manual oleh Admin / Super Admin berdasarkan Booking ID
+   */
+  async approveByBooking(req, res, next) {
+    try {
+      const { booking_id } = req.params;
+      const booking = await db.bookings.findById(booking_id);
+      if (!booking) {
+        return res.status(404).json({ success: false, message: 'Data booking tidak ditemukan.' });
+      }
+
+      let payment = await db.payments.findByBookingId(booking_id);
+      if (!payment) {
+        payment = await paymentService.createAutoPayment(booking);
+      }
+
+      const result = await paymentService.processPaymentSuccess(
+        payment.id,
+        `APPROVE-ADMIN-${Date.now()}`
+      );
+
+      res.json({
+        success: true,
+        message: 'Pembayaran berhasil di-approve! Status berubah menjadi CONFIRMED dan Tiket QR & PIN otomatis aktif.',
+        data: result
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
    * Cek Status Pembayaran
    */
   async getStatus(req, res, next) {

@@ -190,6 +190,14 @@ export const api = {
     return res.json();
   },
 
+  async approveBookingPayment(bookingId) {
+    const res = await fetch(`${API_BASE}/payments/approve-booking/${bookingId}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // IOT ACCESS CONTROL (HIKVISION DS-K1T342MFX ISAPI & WEBHOOK)
   async validateIoTAccess({ device_id, access_method, credential, device_key, bypass_time_window = false }) {
     const authHeaders = getAuthHeaders();

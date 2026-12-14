@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Filter, RefreshCw, Search } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Filter, RefreshCw, Search } from 'lucide-react';
 import { api } from '../../services/api';
 
 export default function ScheduleTab({
@@ -18,6 +18,29 @@ export default function ScheduleTab({
   setActiveTab,
   handleDeleteBooking
 }) {
+  const [approvingId, setApprovingId] = useState(null);
+
+  const handleApprovePayment = async (booking) => {
+    const confirmed = window.confirm(
+      `Approve pembayaran untuk booking ${booking.booking_code || booking.id} atas nama ${booking.customer_name} (Rp ${Number(booking.total_price || 0).toLocaleString('id-ID')})?\n\nStatus akan berubah menjadi CONFIRMED dan Tiket QR & PIN langsung aktif.`
+    );
+    if (!confirmed) return;
+
+    setApprovingId(booking.id);
+    try {
+      const res = await api.approveBookingPayment(booking.id);
+      if (res.success) {
+        if (loadAllData) await loadAllData();
+      } else {
+        window.alert(res.message || 'Gagal melakukan approval pembayaran.');
+      }
+    } catch (err) {
+      window.alert('Terjadi kesalahan saat menyetujui pembayaran.');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
   return (
 <div style={{
   background: '#ffffff',
@@ -280,8 +303,53 @@ export default function ScheduleTab({
               <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>
                 Rp {Number(b.total_price || 0).toLocaleString('id-ID')}
               </td>
-              <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.8rem', fontWeight: 700, color: '#10b981' }}>
-                {b.status || 'Lunas'}
+              <td style={{ padding: '0.8rem 0.6rem', fontSize: '0.8rem', fontWeight: 700 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'nowrap' }}>
+                  <span style={{
+                    display: 'inline-block',
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '6px',
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    background: b.status === 'PENDING'
+                      ? '#fef3c7'
+                      : (b.status === 'CANCELLED' || b.status === 'EXPIRED')
+                        ? '#fee2e2'
+                        : '#d1fae5',
+                    color: b.status === 'PENDING'
+                      ? '#b45309'
+                      : (b.status === 'CANCELLED' || b.status === 'EXPIRED')
+                        ? '#dc2626'
+                        : '#047857'
+                  }}>
+                    {b.status || 'CONFIRMED'}
+                  </span>
+                  {b.status === 'PENDING' && (
+                    <button
+                      type="button"
+                      disabled={approvingId === b.id}
+                      onClick={() => handleApprovePayment(b)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.28rem',
+                        padding: '0.28rem 0.65rem',
+                        borderRadius: '6px',
+                        border: 'none',
+                        background: approvingId === b.id ? '#94a3b8' : '#059669',
+                        color: '#ffffff',
+                        fontSize: '0.73rem',
+                        fontWeight: 700,
+                        cursor: approvingId === b.id ? 'not-allowed' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 1px 3px rgba(5, 150, 105, 0.25)'
+                      }}
+                    >
+                      <CheckCircle2 size={13} />
+                      {approvingId === b.id ? 'Memproses...' : 'Approve Pembayaran'}
+                    </button>
+                  )}
+                </div>
               </td>
               <td style={{ padding: '0.8rem 0.6rem' }}>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'nowrap' }}>
