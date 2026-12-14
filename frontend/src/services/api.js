@@ -175,6 +175,13 @@ export const api = {
   },
 
   // PAYMENTS
+  async getPaymentStatus(paymentId) {
+    const res = await fetch(`${API_BASE}/payments/${paymentId}`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   async simulatePayment(paymentId) {
     const res = await fetch(`${API_BASE}/payments/${paymentId}/simulate-pay`, {
       method: 'POST',

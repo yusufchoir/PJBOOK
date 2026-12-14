@@ -152,6 +152,31 @@ export default function CustomerBookingPage({
     }
   };
 
+  // Auto-polling status pembayaran QRIS setiap 3 detik: begitu status PAID, otomatis tampilkan E-Tiket (QR Code & PIN)
+  useEffect(() => {
+    if (step !== 'PAYMENT' || !bookingResult?.payment?.id || !bookingResult?.booking?.id) return;
+    let active = true;
+
+    const checkPayment = async () => {
+      try {
+        const res = await api.getPaymentStatus(bookingResult.payment.id);
+        if (active && res?.success && res.data?.status === 'PAID') {
+          const detail = await api.getBookingById(bookingResult.booking.id);
+          if (active && detail?.success) {
+            setTicketData(detail.data);
+            setStep('TICKET');
+          }
+        }
+      } catch (_) {}
+    };
+
+    const timer = setInterval(checkPayment, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [step, bookingResult]);
+
   const handleSimulatePayment = async () => {
     if (!bookingResult || !bookingResult.payment) return;
     try {
@@ -590,8 +615,12 @@ export default function CustomerBookingPage({
                 </span>
               </div>
 
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
-                Nomor Booking: <strong>{bookingResult.booking.id}</strong> | Pemesan: <strong>{bookingResult.booking.customer_name}</strong>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <span>Nomor Booking: <strong>{bookingResult.booking.id}</strong> | Pemesan: <strong>{bookingResult.booking.customer_name}</strong></span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#047857', fontWeight: 700 }}>
+                  <span className="live-indicator" style={{ width: '8px', height: '8px' }} />
+                  Mendeteksi pembayaran QRIS otomatis...
+                </span>
               </div>
             </div>
 
