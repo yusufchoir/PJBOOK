@@ -4,6 +4,7 @@ const http = require('http');
 const db = require('./db');
 const app = require('./app');
 const hikvisionService = require('./services/hikvisionService');
+const reminderService = require('./services/reminderService');
 
 const CUSTOMER_PORT = Number(process.env.PORT) || 5050;
 const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 5051;
@@ -35,6 +36,7 @@ async function start() {
       console.log(`👔 Portal Admin Kasir      : http://localhost:${CUSTOMER_PORT}/admin`);
       console.log(`👑 Portal Super Admin      : http://localhost:${CUSTOMER_PORT}/superadmin`);
       console.log(`🚪 Hardware Hikvision Fisik : ${process.env.HIKVISION_IP || 'belum dikonfigurasi'} (Model: DS-K1T342MFX)`);
+      console.log(`📧 Email Alarm 15 Menit     : ${process.env.SMTP_USER ? `AKTIF (${process.env.SMTP_USER})` : 'MODE SIMULASI LOG (isi SMTP_USER & SMTP_PASS di .env)'}`);
       if (process.env.NODE_ENV !== 'production') {
         console.log(`------------------------------------------------------------------`);
         console.log(`Akun Default Seed (Dev): superadmin@patrabooking.com & admin@patrabooking.com`);
@@ -55,9 +57,10 @@ async function start() {
     }
 
     if (process.env.NODE_ENV !== 'test') {
-      // Auto-cleanup expired tickets & auto-sync active tickets today
+      // Auto-cleanup expired tickets, auto-sync active tickets today, & 15-min email alarm
       setTimeout(async () => {
         try {
+          await reminderService.checkAndSend15MinAlarms(db);
           await hikvisionService.cleanupExpiredFromTerminal(db);
           const devices = await db.iotDevices.findAll();
           const device = devices[0];
@@ -78,9 +81,11 @@ async function start() {
         }
       }, 2500);
 
-      setInterval(() => {
+      const bgInterval = setInterval(() => {
         hikvisionService.cleanupExpiredFromTerminal(db);
+        reminderService.checkAndSend15MinAlarms(db);
       }, 60000);
+      if (bgInterval.unref) bgInterval.unref();
     }
   } catch (err) {
     console.error(`[FATAL] Server gagal dimulai: ${err.message}`);

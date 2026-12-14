@@ -37,6 +37,11 @@ function toMysqlDateTime(val) {
 async function ensureSchemaInitialized(cfg, conn) {
   const [tables] = await conn.query("SHOW TABLES LIKE 'users'");
   if (Array.isArray(tables) && tables.length > 0) {
+    // Pastikan kolom reminder_15m_sent tersedia pada tabel bookings
+    const [cols] = await conn.query("SHOW COLUMNS FROM bookings LIKE 'reminder_15m_sent'").catch(() => [[]]);
+    if (!Array.isArray(cols) || cols.length === 0) {
+      await conn.query("ALTER TABLE bookings ADD COLUMN reminder_15m_sent TINYINT(1) NOT NULL DEFAULT 0").catch(() => {});
+    }
     return;
   }
 
@@ -703,6 +708,7 @@ const db = {
         booking_source: data.booking_source || 'ONLINE',
         total_price: Number(data.total_price),
         status: data.status || 'PENDING',
+        reminder_15m_sent: 0,
         created_by_user_id: data.created_by_user_id || null,
         created_at: new Date().toISOString()
       };
@@ -738,6 +744,40 @@ const db = {
       store.tickets = store.tickets.filter(t => t.booking_id !== id);
       store.payments = store.payments.filter(p => p.booking_id !== id);
       return true;
+    },
+
+    async findPending15MinReminders() {
+      if (isMysqlConnected) {
+        const [rows] = await mysqlPool.query(
+          `SELECT b.*, c.name as court_name
+           FROM bookings b
+           LEFT JOIN courts c ON b.court_id = c.id
+           WHERE b.status = 'CONFIRMED'
+             AND (b.reminder_15m_sent = 0 OR b.reminder_15m_sent IS NULL)
+             AND b.customer_email IS NOT NULL
+             AND b.customer_email != ''`
+        );
+        return rows.map(r => ({
+          ...r,
+          booking_date: db.formatBDate(r.booking_date)
+        }));
+      }
+      return store.bookings
+        .filter(b => b.status === 'CONFIRMED' && !b.reminder_15m_sent && b.customer_email)
+        .map(b => {
+          const court = store.courts.find(c => c.id === Number(b.court_id));
+          return { ...b, court_name: b.court_name || court?.name || 'Meeting Room' };
+        });
+    },
+
+    async mark15MinReminderSent(id) {
+      if (isMysqlConnected) {
+        await mysqlPool.query('UPDATE bookings SET reminder_15m_sent = 1 WHERE id = ?', [id]);
+        return true;
+      }
+      const b = store.bookings.find(item => item.id === id);
+      if (b) b.reminder_15m_sent = 1;
+      return Boolean(b);
     }
   },
 
