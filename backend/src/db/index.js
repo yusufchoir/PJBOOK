@@ -652,27 +652,35 @@ const db = {
     },
 
     async checkConflict(court_id, date, startTime, endTime) {
+      const s2 = String(startTime).slice(0, 5);
+      const rawE2 = String(endTime).slice(0, 5);
+      const isNewFullDay = s2 === rawE2;
+      const e2 = rawE2 === '00:00' ? '24:00' : rawE2;
+
+      const overlaps = (b) => {
+        if (Number(b.duration_hours) >= 24) return true;
+        const s1 = String(b.start_time).slice(0, 5);
+        const rawE1 = String(b.end_time).slice(0, 5);
+        if (s1 === rawE1) return true;
+        if (isNewFullDay) return true;
+        const e1 = rawE1 === '00:00' ? '24:00' : rawE1;
+        return s2 < e1 && e2 > s1;
+      };
+
       if (isMysqlConnected) {
         const [rows] = await mysqlPool.query(
-          `SELECT * FROM bookings 
-           WHERE court_id = ? AND booking_date = ? 
-           AND status NOT IN ('CANCELLED', 'EXPIRED')
-           AND start_time < ? AND end_time > ? LIMIT 1`,
-          [court_id, date, endTime, startTime]
+          `SELECT * FROM bookings
+           WHERE court_id = ? AND booking_date = ?
+           AND status NOT IN ('CANCELLED', 'EXPIRED')`,
+          [court_id, date]
         );
-        return rows[0] || null;
+        return rows.find(overlaps) || null;
       }
       return store.bookings.find(b => {
         if (Number(b.court_id) !== Number(court_id) || b.booking_date !== date) return false;
         if (b.status === 'CANCELLED' || b.status === 'EXPIRED') return false;
-
-        const s1 = b.start_time.slice(0, 5);
-        const e1 = b.end_time.slice(0, 5);
-        const s2 = startTime.slice(0, 5);
-        const e2 = endTime.slice(0, 5);
-
-        return s2 < e1 && e2 > s1;
-      });
+        return overlaps(b);
+      }) || null;
     },
 
     async create(data) {

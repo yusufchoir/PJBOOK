@@ -95,6 +95,9 @@ export default function CustomerBookingPage({
   // Helper cek apakah slot jam mencukupi untuk durasi yang dipilih
   const isSlotValidForDuration = (slotTime, duration) => {
     if (!slots || slots.length === 0) return true;
+    if (duration >= 24) {
+      return slots.every(s => s.is_available);
+    }
     const startIdx = slots.findIndex(s => s.time === slotTime);
     if (startIdx === -1) return false;
     for (let i = 0; i < duration; i++) {
@@ -378,17 +381,18 @@ export default function CustomerBookingPage({
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">DURASI BOOKING (MAX 12 JAM) *</label>
+                  <label className="form-label">DURASI BOOKING *</label>
                   <select 
                     className="form-select"
                     value={durationHours}
                     onChange={(e) => setDurationHours(Number(e.target.value))}
                   >
-                    {Array.from({ length: 12 }, (_, idx) => idx + 1).map(h => (
+                    {Array.from({ length: 8 }, (_, idx) => idx + 1).map(h => (
                       <option key={h} value={h}>
                         {h} Jam ({h} Sesi)
                       </option>
                     ))}
+                    <option value={24}>1 Hari (24 Jam)</option>
                   </select>
                 </div>
               </div>
@@ -515,11 +519,15 @@ export default function CustomerBookingPage({
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
                   <span>Jadwal:</span>
-                  <span style={{ color: 'var(--text-main)' }}>{bookingDate} ({startTime} - {parseInt(startTime.slice(0,2)) + durationHours}:00)</span>
+                  <span style={{ color: 'var(--text-main)' }}>
+                    {durationHours === 24
+                      ? `${bookingDate} (${startTime} - ${startTime} +1 Hari)`
+                      : `${bookingDate} (${startTime} - ${String((parseInt(startTime.slice(0,2)) + durationHours) % 24).padStart(2, '0')}:00)`}
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
                   <span>Durasi:</span>
-                  <span style={{ color: 'var(--text-main)' }}>{durationHours} Jam</span>
+                  <span style={{ color: 'var(--text-main)' }}>{durationHours === 24 ? '1 Hari (24 Jam)' : `${durationHours} Jam`}</span>
                 </div>
                 <div style={{
                   borderTop: '1px solid var(--border-subtle)',

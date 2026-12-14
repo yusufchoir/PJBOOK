@@ -893,9 +893,10 @@ export default function AdminDashboard() {
                       value={walkInForm.duration_hours}
                       onChange={(e) => setWalkInForm(prev => ({ ...prev, duration_hours: Number(e.target.value) }))}
                     >
-                      <option value={1}>1 Jam</option>
-                      <option value={2}>2 Jam</option>
-                      <option value={3}>3 Jam</option>
+                      {Array.from({ length: 8 }, (_, idx) => idx + 1).map(h => (
+                        <option key={h} value={h}>{h} Jam</option>
+                      ))}
+                      <option value={24}>1 Hari (24 Jam)</option>
                     </select>
                   </div>
                 </div>

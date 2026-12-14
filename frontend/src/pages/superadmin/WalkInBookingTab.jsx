@@ -34,6 +34,9 @@ export default function WalkInBookingTab({
 
   const isSlotValidForDuration = (slotTime, duration) => {
     if (!slots || slots.length === 0) return true;
+    if (duration >= 24) {
+      return slots.every(s => s.is_available);
+    }
     const startIdx = slots.findIndex(s => s.time === slotTime);
     if (startIdx === -1) return false;
     for (let i = 0; i < duration; i++) {
@@ -146,7 +149,7 @@ export default function WalkInBookingTab({
         </div>
 
         <div>
-          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>DURASI (MAX 12 JAM) *</label>
+          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>DURASI *</label>
           <select
             style={{
               width: '100%',
@@ -161,9 +164,10 @@ export default function WalkInBookingTab({
             value={walkInForm.duration_hours}
             onChange={(e) => setWalkInForm(prev => ({ ...prev, duration_hours: Number(e.target.value) }))}
           >
-            {Array.from({ length: 12 }, (_, idx) => idx + 1).map(h => (
+            {Array.from({ length: 8 }, (_, idx) => idx + 1).map(h => (
               <option key={h} value={h}>{h} Jam</option>
             ))}
+            <option value={24}>1 Hari (24 Jam)</option>
           </select>
         </div>
       </div>

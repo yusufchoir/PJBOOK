@@ -47,8 +47,10 @@ class CourtController {
         const nextHourStr = `${nextHour.toString().padStart(2, '0')}:00`;
 
         const isBooked = activeBookings.some(b => {
+          if (Number(b.duration_hours) >= 24) return true;
           const bStart = b.start_time.slice(0, 5);
           const rawEnd = b.end_time.slice(0, 5);
+          if (bStart === rawEnd) return true;
           const bEnd = rawEnd === '00:00' ? '24:00' : rawEnd;
           if (bEnd > bStart) {
             return timeStr >= bStart && timeStr < bEnd;

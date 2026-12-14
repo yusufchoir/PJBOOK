@@ -61,8 +61,8 @@ class BookingController {
       }
 
       const duration = Number(duration_hours);
-      if (duration < 1 || duration > 12) {
-        return res.status(400).json({ success: false, message: 'Durasi booking minimal 1 jam dan maksimal 12 jam.' });
+      if (duration < 1 || (duration > 8 && duration !== 24)) {
+        return res.status(400).json({ success: false, message: 'Durasi booking yang tersedia adalah 1 s/d 8 jam atau 1 hari (24 jam).' });
       }
 
       const court = await db.courts.findById(court_id);
