@@ -50,6 +50,8 @@ export default function SuperAdminDashboard() {
   const [reportFilterDay, setReportFilterDay] = useState('ALL');
   const [reportFilterMonth, setReportFilterMonth] = useState('ALL');
   const [reportFilterYear, setReportFilterYear] = useState(String(new Date().getFullYear()));
+  const [reportStartDate, setReportStartDate] = useState('');
+  const [reportEndDate, setReportEndDate] = useState('');
   const [calViewMonth, setCalViewMonth] = useState(() => new Date().getMonth());
   const [calViewYear, setCalViewYear] = useState(() => new Date().getFullYear());
 
@@ -475,7 +477,18 @@ export default function SuperAdminDashboard() {
 
   const filteredReportBookings = safeBookings.filter(b => {
     if (!b || !b.booking_date || b.status === 'CANCELLED' || b.status === 'EXPIRED') return false;
-    const parts = String(b.booking_date).split('-');
+    const bDateStr = String(b.booking_date).slice(0, 10);
+    if (reportStartDate || reportEndDate) {
+      let from = reportStartDate || reportEndDate;
+      let to = reportEndDate || reportStartDate;
+      if (from && to && from > to) {
+        [from, to] = [to, from];
+      }
+      if (from && bDateStr < from) return false;
+      if (to && bDateStr > to) return false;
+      return true;
+    }
+    const parts = bDateStr.split('-');
     if (parts.length < 3) return false;
     const bYear = parts[0];
     const bMonth = parts[1];
@@ -648,7 +661,10 @@ export default function SuperAdminDashboard() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Laporan_Detail_Customer_PJBooking_${reportFilterDay}-${reportFilterMonth}-${reportFilterYear}.csv`);
+    const fileSuffix = (reportStartDate || reportEndDate)
+      ? `${reportStartDate || 'awal'}_sd_${reportEndDate || 'akhir'}`
+      : `${reportFilterDay}-${reportFilterMonth}-${reportFilterYear}`;
+    link.setAttribute('download', `Laporan_Detail_Customer_PJBooking_${fileSuffix}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -659,7 +675,27 @@ export default function SuperAdminDashboard() {
   const calMonthStr = String(calViewMonth + 1).padStart(2, '0');
   const calMonthLabel = fullMonthNames[calViewMonth]?.label || 'Bulan';
 
+  const formatShortIndoDate = (isoStr) => {
+    if (!isoStr) return '';
+    const parts = String(isoStr).slice(0, 10).split('-');
+    if (parts.length < 3) return isoStr;
+    const mObj = fullMonthNames.find(m => m.value === parts[1]);
+    return `${parseInt(parts[2], 10)} ${mObj ? mObj.label.slice(0, 3) : parts[1]} ${parts[0]}`;
+  };
+
   const getActiveFilterLabel = () => {
+    if (reportStartDate || reportEndDate) {
+      let from = reportStartDate;
+      let to = reportEndDate;
+      if (from && to && from > to) [from, to] = [to, from];
+      if (from && to) {
+        return from === to
+          ? formatShortIndoDate(from)
+          : `${formatShortIndoDate(from)} — ${formatShortIndoDate(to)}`;
+      }
+      if (from) return `Mulai ${formatShortIndoDate(from)}`;
+      return `Hingga ${formatShortIndoDate(to)}`;
+    }
     if (reportFilterDay === 'ALL' && reportFilterMonth === 'ALL' && reportFilterYear === 'ALL') {
       return 'Semua Periode';
     }
@@ -867,6 +903,10 @@ export default function SuperAdminDashboard() {
               setReportFilterMonth={setReportFilterMonth}
               reportFilterYear={reportFilterYear}
               setReportFilterYear={setReportFilterYear}
+              reportStartDate={reportStartDate}
+              setReportStartDate={setReportStartDate}
+              reportEndDate={reportEndDate}
+              setReportEndDate={setReportEndDate}
               calViewMonth={calViewMonth}
               setCalViewMonth={setCalViewMonth}
               calViewYear={calViewYear}

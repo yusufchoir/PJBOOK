@@ -12,6 +12,10 @@ export default function ReportsTab({
   setReportFilterMonth,
   reportFilterYear,
   setReportFilterYear,
+  reportStartDate = '',
+  setReportStartDate,
+  reportEndDate = '',
+  setReportEndDate,
   calViewMonth,
   setCalViewMonth,
   calViewYear,
@@ -29,6 +33,56 @@ export default function ReportsTab({
   totalFilteredHours,
   totalFilteredRevenue
 }) {
+  const formatIsoLocal = (d) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  const hasActiveFilter =
+    Boolean(reportStartDate) ||
+    Boolean(reportEndDate) ||
+    reportFilterDay !== 'ALL' ||
+    reportFilterMonth !== 'ALL' ||
+    reportFilterYear !== 'ALL';
+
+  const applyRange = (startStr, endStr) => {
+    if (setReportStartDate) setReportStartDate(startStr);
+    if (setReportEndDate) setReportEndDate(endStr);
+    setReportFilterDay('ALL');
+    setReportFilterMonth('ALL');
+    setReportFilterYear('ALL');
+  };
+
+  const resetAllFilters = () => {
+    if (setReportStartDate) setReportStartDate('');
+    if (setReportEndDate) setReportEndDate('');
+    setReportFilterDay('ALL');
+    setReportFilterMonth('ALL');
+    setReportFilterYear('ALL');
+  };
+
+  const handleCalendarDayClick = (fullDateStr) => {
+    setReportFilterDay('ALL');
+    setReportFilterMonth('ALL');
+    setReportFilterYear('ALL');
+    if (!reportStartDate || (reportStartDate && reportEndDate)) {
+      if (setReportStartDate) setReportStartDate(fullDateStr);
+      if (setReportEndDate) setReportEndDate('');
+    } else if (fullDateStr < reportStartDate) {
+      if (setReportStartDate) setReportStartDate(fullDateStr);
+      if (setReportEndDate) setReportEndDate(reportStartDate);
+    } else {
+      if (setReportEndDate) setReportEndDate(fullDateStr);
+    }
+  };
+
+  const normalizedRange = (() => {
+    if (!reportStartDate && !reportEndDate) return { start: '', end: '' };
+    const s = reportStartDate || reportEndDate;
+    const e = reportEndDate || reportStartDate;
+    return s <= e ? { start: s, end: e } : { start: e, end: s };
+  })();
+
   return (
 <div style={{
   background: '#ffffff',
@@ -86,14 +140,10 @@ export default function ReportsTab({
       </div>
 
       {/* Tombol Cepat Reset Filter */}
-      {(reportFilterDay !== 'ALL' || reportFilterMonth !== 'ALL' || reportFilterYear !== 'ALL') && (
+      {hasActiveFilter && (
         <button
           type="button"
-          onClick={() => {
-            setReportFilterDay('ALL');
-            setReportFilterMonth('ALL');
-            setReportFilterYear('ALL');
-          }}
+          onClick={resetAllFilters}
           style={{
             padding: '0.45rem 0.75rem',
             borderRadius: '9px',
@@ -109,7 +159,7 @@ export default function ReportsTab({
         </button>
       )}
 
-      {/* POPUP KALENDER FILTER TANGGAL, BULAN & TAHUN */}
+      {/* POPUP KALENDER FILTER RENTANG TANGGAL (DARI — HINGGA) */}
       {reportFilterOpen && (
         <>
           {/* Backdrop klik luar untuk menutup kalender */}
@@ -121,7 +171,8 @@ export default function ReportsTab({
             position: 'absolute',
             top: '46px',
             left: 0,
-            width: '335px',
+            width: '360px',
+            maxWidth: 'calc(100vw - 2rem)',
             background: '#ffffff',
             borderRadius: '16px',
             boxShadow: '0 20px 45px rgba(15, 23, 42, 0.24)',
@@ -130,6 +181,92 @@ export default function ReportsTab({
             zIndex: 90,
             color: '#0f172a'
           }}>
+            {/* Input Rentang Tanggal: Dari Kapan Hingga Kapan */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '0.5rem',
+              marginBottom: '0.75rem',
+              padding: '0.65rem',
+              borderRadius: '10px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0'
+            }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: '#475569', marginBottom: '0.2rem' }}>
+                  DARI TANGGAL
+                </label>
+                <input
+                  type="date"
+                  value={reportStartDate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (setReportStartDate) setReportStartDate(val);
+                    setReportFilterDay('ALL');
+                    setReportFilterMonth('ALL');
+                    setReportFilterYear('ALL');
+                    if (val) {
+                      const [y, m] = val.split('-').map(Number);
+                      if (y && m) {
+                        setCalViewYear(y);
+                        setCalViewMonth(m - 1);
+                      }
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.38rem 0.45rem',
+                    borderRadius: '7px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    color: '#0f172a',
+                    boxSizing: 'border-box'
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: '#475569', marginBottom: '0.2rem' }}>
+                  HINGGA TANGGAL
+                </label>
+                <input
+                  type="date"
+                  value={reportEndDate}
+                  min={reportStartDate || undefined}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (setReportEndDate) setReportEndDate(val);
+                    setReportFilterDay('ALL');
+                    setReportFilterMonth('ALL');
+                    setReportFilterYear('ALL');
+                    if (val) {
+                      const [y, m] = val.split('-').map(Number);
+                      if (y && m) {
+                        setCalViewYear(y);
+                        setCalViewMonth(m - 1);
+                      }
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.38rem 0.45rem',
+                    borderRadius: '7px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    color: '#0f172a',
+                    boxSizing: 'border-box'
+                  }}
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1', fontSize: '0.68rem', color: '#64748b' }}>
+                {reportStartDate && !reportEndDate
+                  ? 'Pilih tanggal selesai di kalender di bawah (atau klik Terapkan untuk 1 hari).'
+                  : 'Klik tanggal mulai lalu tanggal selesai di kalender, atau isi langsung di atas.'}
+              </div>
+            </div>
             {/* Header Kalender: Navigasi Bulan & Tahun */}
             <div style={{
               display: 'flex',
@@ -163,8 +300,6 @@ export default function ReportsTab({
                   onChange={(e) => {
                     const mIdx = Number(e.target.value);
                     setCalViewMonth(mIdx);
-                    setReportFilterMonth(String(mIdx + 1).padStart(2, '0'));
-                    setReportFilterYear(String(calViewYear));
                   }}
                   style={{
                     padding: '0.32rem 0.45rem',
@@ -187,7 +322,6 @@ export default function ReportsTab({
                   onChange={(e) => {
                     const yr = Number(e.target.value);
                     setCalViewYear(yr);
-                    setReportFilterYear(String(yr));
                   }}
                   style={{
                     padding: '0.32rem 0.45rem',
@@ -226,31 +360,30 @@ export default function ReportsTab({
               </button>
             </div>
 
-            {/* Tombol Mode Filter Cepat (Bulan Penuh / Tahun Penuh / Hari Ini) */}
+            {/* Tombol Mode Filter Cepat */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr 1fr',
-              gap: '0.35rem',
+              gridTemplateColumns: '1fr 1fr 1fr 1fr',
+              gap: '0.3rem',
               marginBottom: '0.75rem'
             }}>
               <button
                 type="button"
                 onClick={() => {
                   const now = new Date();
+                  const iso = formatIsoLocal(now);
                   setCalViewMonth(now.getMonth());
                   setCalViewYear(now.getFullYear());
-                  setReportFilterDay(String(now.getDate()).padStart(2, '0'));
-                  setReportFilterMonth(String(now.getMonth() + 1).padStart(2, '0'));
-                  setReportFilterYear(String(now.getFullYear()));
+                  applyRange(iso, iso);
                   setReportFilterOpen(false);
                 }}
                 style={{
-                  padding: '0.35rem 0.4rem',
+                  padding: '0.35rem 0.3rem',
                   borderRadius: '7px',
                   border: '1px solid #cbd5e1',
                   background: '#f8fafc',
                   color: '#0f172a',
-                  fontSize: '0.7rem',
+                  fontSize: '0.68rem',
                   fontWeight: 700,
                   cursor: 'pointer'
                 }}
@@ -260,52 +393,65 @@ export default function ReportsTab({
               <button
                 type="button"
                 onClick={() => {
-                  setReportFilterDay('ALL');
-                  setReportFilterMonth(calMonthStr);
-                  setReportFilterYear(String(calViewYear));
+                  const end = new Date();
+                  const start = new Date();
+                  start.setDate(end.getDate() - 6);
+                  setCalViewMonth(end.getMonth());
+                  setCalViewYear(end.getFullYear());
+                  applyRange(formatIsoLocal(start), formatIsoLocal(end));
                   setReportFilterOpen(false);
                 }}
                 style={{
-                  padding: '0.35rem 0.4rem',
+                  padding: '0.35rem 0.3rem',
                   borderRadius: '7px',
-                  border: reportFilterDay === 'ALL' && reportFilterMonth === calMonthStr && reportFilterYear === String(calViewYear)
-                    ? '1px solid #2563eb'
-                    : '1px solid #cbd5e1',
-                  background: reportFilterDay === 'ALL' && reportFilterMonth === calMonthStr && reportFilterYear === String(calViewYear)
-                    ? '#dbeafe'
-                    : '#f8fafc',
-                  color: '#1e40af',
-                  fontSize: '0.7rem',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: '0.68rem',
                   fontWeight: 700,
                   cursor: 'pointer'
                 }}
               >
-                1 Bulan ({calMonthLabel.slice(0, 3)})
+                7 Hari
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setReportFilterDay('ALL');
-                  setReportFilterMonth('ALL');
-                  setReportFilterYear(String(calViewYear));
+                  const lastDay = String(calDaysInMonth).padStart(2, '0');
+                  applyRange(`${calViewYear}-${calMonthStr}-01`, `${calViewYear}-${calMonthStr}-${lastDay}`);
                   setReportFilterOpen(false);
                 }}
                 style={{
-                  padding: '0.35rem 0.4rem',
+                  padding: '0.35rem 0.3rem',
                   borderRadius: '7px',
-                  border: reportFilterDay === 'ALL' && reportFilterMonth === 'ALL' && reportFilterYear === String(calViewYear)
-                    ? '1px solid #0d9488'
-                    : '1px solid #cbd5e1',
-                  background: reportFilterDay === 'ALL' && reportFilterMonth === 'ALL' && reportFilterYear === String(calViewYear)
-                    ? '#ccfbf1'
-                    : '#f8fafc',
-                  color: '#0f766e',
-                  fontSize: '0.7rem',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#1e40af',
+                  fontSize: '0.68rem',
                   fontWeight: 700,
                   cursor: 'pointer'
                 }}
               >
-                Tahun {calViewYear}
+                1 Bln ({calMonthLabel.slice(0, 3)})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  applyRange(`${calViewYear}-01-01`, `${calViewYear}-12-31`);
+                  setReportFilterOpen(false);
+                }}
+                style={{
+                  padding: '0.35rem 0.3rem',
+                  borderRadius: '7px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f766e',
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Thn {calViewYear}
               </button>
             </div>
 
@@ -339,35 +485,41 @@ export default function ReportsTab({
                 const dayNum = idx + 1;
                 const dayStr = String(dayNum).padStart(2, '0');
                 const fullDateStr = `${calViewYear}-${calMonthStr}-${dayStr}`;
-                const isSelectedDate =
-                  reportFilterDay === dayStr &&
-                  reportFilterMonth === calMonthStr &&
-                  reportFilterYear === String(calViewYear);
+                const isRangeBoundary =
+                  fullDateStr === normalizedRange.start ||
+                  fullDateStr === normalizedRange.end ||
+                  (!normalizedRange.start &&
+                    reportFilterDay === dayStr &&
+                    reportFilterMonth === calMonthStr &&
+                    reportFilterYear === String(calViewYear));
+                const isInRange =
+                  Boolean(normalizedRange.start && normalizedRange.end) &&
+                  fullDateStr > normalizedRange.start &&
+                  fullDateStr < normalizedRange.end;
                 const hasBookingOnDate = allBookings.some(
-                  b => b.booking_date === fullDateStr && b.status !== 'CANCELLED' && b.status !== 'EXPIRED'
+                  b => String(b.booking_date || '').slice(0, 10) === fullDateStr && b.status !== 'CANCELLED' && b.status !== 'EXPIRED'
                 );
+
+                const defaultBg = isRangeBoundary
+                  ? '#12233d'
+                  : isInRange
+                  ? '#dbeafe'
+                  : hasBookingOnDate
+                  ? '#f0fdf4'
+                  : '#ffffff';
 
                 return (
                   <button
                     key={dayStr}
                     type="button"
-                    onClick={() => {
-                      setReportFilterDay(dayStr);
-                      setReportFilterMonth(calMonthStr);
-                      setReportFilterYear(String(calViewYear));
-                      setReportFilterOpen(false);
-                    }}
+                    onClick={() => handleCalendarDayClick(fullDateStr)}
                     style={{
                       height: '36px',
-                      borderRadius: '9px',
-                      border: isSelectedDate ? '2px solid #12233d' : '1px solid transparent',
-                      background: isSelectedDate
-                        ? '#12233d'
-                        : hasBookingOnDate
-                        ? '#f0fdf4'
-                        : '#ffffff',
-                      color: isSelectedDate ? '#ffffff' : '#0f172a',
-                      fontWeight: isSelectedDate || hasBookingOnDate ? 800 : 600,
+                      borderRadius: isInRange ? '5px' : '9px',
+                      border: isRangeBoundary ? '2px solid #12233d' : '1px solid transparent',
+                      background: defaultBg,
+                      color: isRangeBoundary ? '#ffffff' : isInRange ? '#1e40af' : '#0f172a',
+                      fontWeight: isRangeBoundary || isInRange || hasBookingOnDate ? 800 : 600,
                       fontSize: '0.78rem',
                       cursor: 'pointer',
                       display: 'flex',
@@ -378,10 +530,10 @@ export default function ReportsTab({
                       transition: 'all 0.15s ease'
                     }}
                     onMouseEnter={(e) => {
-                      if (!isSelectedDate) e.currentTarget.style.background = '#f1f5f9';
+                      if (!isRangeBoundary && !isInRange) e.currentTarget.style.background = '#f1f5f9';
                     }}
                     onMouseLeave={(e) => {
-                      if (!isSelectedDate) e.currentTarget.style.background = hasBookingOnDate ? '#f0fdf4' : '#ffffff';
+                      if (!isRangeBoundary && !isInRange) e.currentTarget.style.background = defaultBg;
                     }}
                   >
                     <span>{dayNum}</span>
@@ -390,7 +542,7 @@ export default function ReportsTab({
                         width: '5px',
                         height: '5px',
                         borderRadius: '50%',
-                        background: isSelectedDate ? '#38bdf8' : '#10b981',
+                        background: isRangeBoundary ? '#38bdf8' : '#10b981',
                         marginTop: '1px'
                       }} />
                     )}
@@ -407,32 +559,49 @@ export default function ReportsTab({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: '0.5rem',
               fontSize: '0.7rem',
               color: '#64748b'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                <span>Ada transaksi booking</span>
+                <span>Ada transaksi</span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setReportFilterDay('ALL');
-                  setReportFilterMonth('ALL');
-                  setReportFilterYear('ALL');
-                  setReportFilterOpen(false);
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#dc2626',
-                  fontWeight: 700,
-                  fontSize: '0.72rem',
-                  cursor: 'pointer'
-                }}
-              >
-                Semua Periode
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetAllFilters();
+                    setReportFilterOpen(false);
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#dc2626',
+                    fontWeight: 700,
+                    fontSize: '0.72rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Semua Periode
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFilterOpen(false)}
+                  style={{
+                    background: '#12233d',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '7px',
+                    padding: '0.32rem 0.75rem',
+                    fontWeight: 700,
+                    fontSize: '0.72rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Terapkan
+                </button>
+              </div>
             </div>
           </div>
         </>
