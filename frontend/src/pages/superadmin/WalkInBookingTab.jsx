@@ -186,25 +186,46 @@ export default function WalkInBookingTab({
           }}>
             {slots.map(s => {
               const isSelected = String(walkInForm.start_time || '').slice(0, 5) === s.time;
-              const isSlotValid = s.is_available && isSlotValidForDuration(s.time, Number(walkInForm.duration_hours || 1));
+              const isBooked = !s.is_available;
+              const dur = Number(walkInForm.duration_hours || 1);
+              const isSlotValid = s.is_available && isSlotValidForDuration(s.time, dur);
+              const isInsufficientDuration = s.is_available && !isSlotValid;
               return (
                 <button
                   key={s.time}
                   type="button"
                   disabled={!isSlotValid}
                   onClick={() => setWalkInForm(prev => ({ ...prev, start_time: s.time }))}
-                  title={!s.is_available ? 'Sudah dibooking' : !isSlotValid ? 'Durasi melebihi slot kosong berikutnya' : 'Tersedia'}
+                  title={isBooked ? 'Sudah dibooking' : isInsufficientDuration ? `Tersedia, tetapi durasi ${dur} jam bentrok slot berikutnya` : 'Tersedia'}
                   style={{
                     padding: '0.45rem 0.25rem',
                     borderRadius: '7px',
-                    border: `1px solid ${isSelected ? '#0f2942' : '#cbd5e1'}`,
-                    background: isSelected ? '#0f2942' : !isSlotValid ? '#e2e8f0' : '#f8fafc',
-                    color: isSelected ? '#ffffff' : !isSlotValid ? '#94a3b8' : '#0f172a',
+                    border: isSelected
+                      ? '1.5px solid #0f2942'
+                      : isBooked
+                        ? '1px solid #fecaca'
+                        : isInsufficientDuration
+                          ? '1px dashed #fcd34d'
+                          : '1px solid #cbd5e1',
+                    background: isSelected
+                      ? '#0f2942'
+                      : isBooked
+                        ? '#fef2f2'
+                        : isInsufficientDuration
+                          ? '#fffbeb'
+                          : '#f8fafc',
+                    color: isSelected
+                      ? '#ffffff'
+                      : isBooked
+                        ? '#dc2626'
+                        : isInsufficientDuration
+                          ? '#b45309'
+                          : '#0f172a',
                     fontSize: '0.78rem',
                     fontWeight: 700,
                     cursor: isSlotValid ? 'pointer' : 'not-allowed',
-                    textDecoration: !isSlotValid ? 'line-through' : 'none',
-                    opacity: isSlotValid ? 1 : 0.6
+                    textDecoration: isBooked ? 'line-through' : 'none',
+                    opacity: isBooked ? 0.85 : isInsufficientDuration ? 0.75 : 1
                   }}
                 >
                   {s.time}
@@ -213,6 +234,11 @@ export default function WalkInBookingTab({
             })}
           </div>
         )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.45rem', fontSize: '0.7rem', color: '#64748b' }}>
+          <span><strong style={{ color: '#dc2626' }}>■</strong> Sudah Dibooking</span>
+          <span><strong style={{ color: '#b45309' }}>■</strong> Sisa &lt; {walkInForm.duration_hours} Jam</span>
+          <span><strong style={{ color: '#0f2942' }}>■</strong> Dipilih</span>
+        </div>
       </div>
 
       <button

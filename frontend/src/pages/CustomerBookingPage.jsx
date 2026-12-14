@@ -303,7 +303,7 @@ export default function CustomerBookingPage({
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.5rem' }}>
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>
-                          Buka: {c.open_time.slice(0,5)} - {c.close_time.slice(0,5)}
+                          Buka: 24 Jam (00:00 - 24:00)
                         </div>
                         <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary)' }}>
                           Rp {Number(c.hourly_rate).toLocaleString('id-ID')}<span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>/jam</span>
@@ -409,12 +409,14 @@ export default function CustomerBookingPage({
                   }}>
                     {slots.map(s => {
                       const isSelected = startTime === s.time;
+                      const isBooked = !s.is_available;
                       const isSlotValid = s.is_available && isSlotValidForDuration(s.time, durationHours);
-                      const tooltip = !s.is_available 
-                        ? 'Slot jam ini sudah terisi' 
-                        : !isSlotValidForDuration(s.time, durationHours)
-                        ? `Durasi ${durationHours} jam melebihi slot kosong berikutnya`
-                        : 'Slot tersedia';
+                      const isInsufficientDuration = s.is_available && !isSlotValid;
+                      const tooltip = isBooked
+                        ? `Jam ${s.time} sudah dibooking`
+                        : isInsufficientDuration
+                        ? `Jam ${s.time} tersedia, tetapi durasi ${durationHours} jam melewati/bentrok slot berikutnya (kurangi durasi jika ingin mulai jam ini)`
+                        : `Jam ${s.time} tersedia`;
                       return (
                         <button
                           key={s.time}
@@ -423,24 +425,34 @@ export default function CustomerBookingPage({
                           onClick={() => setStartTime(s.time)}
                           title={tooltip}
                           style={{
-                            padding: '0.5rem',
+                            padding: '0.5rem 0.25rem',
                             borderRadius: '8px',
-                            border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-subtle)'}`,
-                            background: isSelected 
-                              ? 'var(--primary)' 
-                              : !isSlotValid 
-                                ? '#e2e8f0' 
-                                : '#f8fafc',
-                            color: isSelected 
-                              ? '#ffffff' 
-                              : !isSlotValid 
-                                ? '#94a3b8' 
-                                : 'var(--text-main)',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
+                            border: isSelected
+                              ? '1.5px solid var(--primary)'
+                              : isBooked
+                                ? '1px solid #fecaca'
+                                : isInsufficientDuration
+                                  ? '1px dashed #fcd34d'
+                                  : '1px solid var(--border-subtle)',
+                            background: isSelected
+                              ? 'var(--primary)'
+                              : isBooked
+                                ? '#fef2f2'
+                                : isInsufficientDuration
+                                  ? '#fffbeb'
+                                  : '#f8fafc',
+                            color: isSelected
+                              ? '#ffffff'
+                              : isBooked
+                                ? '#dc2626'
+                                : isInsufficientDuration
+                                  ? '#b45309'
+                                  : 'var(--text-main)',
+                            fontSize: '0.84rem',
+                            fontWeight: 700,
                             cursor: isSlotValid ? 'pointer' : 'not-allowed',
-                            textDecoration: !isSlotValid ? 'line-through' : 'none',
-                            opacity: isSlotValid ? 1 : 0.55
+                            textDecoration: isBooked ? 'line-through' : 'none',
+                            opacity: isBooked ? 0.85 : isInsufficientDuration ? 0.75 : 1
                           }}
                         >
                           {s.time}
@@ -449,6 +461,20 @@ export default function CustomerBookingPage({
                     })}
                   </div>
                 )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', marginTop: '0.5rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'var(--primary)', display: 'inline-block' }} /> Dipilih
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#f8fafc', border: '1px solid #cbd5e1', display: 'inline-block' }} /> Tersedia
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#dc2626', fontWeight: 600 }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#fef2f2', border: '1px solid #fecaca', display: 'inline-block' }} /> Sudah Dibooking
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#b45309' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#fffbeb', border: '1px dashed #fcd34d', display: 'inline-block' }} /> Sisa &lt; {durationHours} Jam
+                  </span>
+                </div>
               </div>
 
               {/* Payment Gateway: QRIS Only */}
