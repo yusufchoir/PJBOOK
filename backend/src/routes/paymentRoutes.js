@@ -8,6 +8,12 @@ const { ROLES } = require('../config/constants');
 // Webhook endpoint called by payment gateway (HMAC signature / shared secret)
 router.post('/webhook', verifyPaymentWebhook, paymentController.webhook);
 
+// Callback resmi dari Duitku.com (diverifikasi dengan MD5 signature Duitku)
+router.post('/duitku/callback', paymentController.duitkuCallback);
+
+// Info status konfigurasi Duitku (tanpa API Key)
+router.get('/duitku/config', paymentController.getDuitkuConfig);
+
 // Approval pembayaran manual oleh Admin / Super Admin
 router.post(
   '/approve-booking/:booking_id',

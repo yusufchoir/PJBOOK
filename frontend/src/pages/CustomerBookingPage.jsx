@@ -596,13 +596,28 @@ export default function CustomerBookingPage({
                   textAlign: 'center'
                 }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f2942', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
-                    QRIS • PJBOOKING (DUMMY / SIMULASI)
+                    {bookingResult.payment.payment_provider === 'DUITKU'
+                      ? `QRIS • DUITKU PAYMENT GATEWAY (${String(bookingResult.payment.duitku_env || 'SANDBOX').toUpperCase()})`
+                      : 'QRIS • PJBOOKING (DUMMY / SIMULASI)'}
                   </div>
                   <img
                     src={bookingResult.payment.qris_qr_url || '/qris-payment.jpg'}
                     alt="QRIS Pembayaran"
                     style={{ width: '240px', height: '240px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '8px' }}
                   />
+                  {bookingResult.payment.payment_url && (
+                    <div style={{ marginTop: '0.75rem' }}>
+                      <a
+                        href={bookingResult.payment.payment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-primary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}
+                      >
+                        Buka Halaman Pembayaran Duitku →
+                      </a>
+                    </div>
+                  )}
                   {bookingResult.payment.is_dynamic_qris && (
                     <div style={{
                       marginTop: '0.5rem',

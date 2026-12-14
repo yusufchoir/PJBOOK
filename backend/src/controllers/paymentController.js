@@ -1,4 +1,5 @@
 const paymentService = require('../services/paymentService');
+const duitkuService = require('../services/duitkuService');
 const db = require('../db');
 const { ROLES, isPaymentSimulationEnabled } = require('../config/constants');
 
@@ -133,12 +134,105 @@ class PaymentController {
   }
 
   /**
-   * Cek Status Pembayaran
+   * Callback Resmi dari Duitku.com (application/x-www-form-urlencoded atau JSON)
+   * Validasi signature: MD5(merchantCode + amount + merchantOrderId + apiKey)
+   */
+  async duitkuCallback(req, res, next) {
+    try {
+      const {
+        merchantCode,
+        amount,
+        merchantOrderId,
+        productDetail,
+        additionalParam,
+        paymentCode,
+        resultCode,
+        merchantUserId,
+        reference,
+        signature
+      } = req.body || {};
+
+      console.log('[DUITKU CALLBACK RECEIVED]', {
+        merchantCode,
+        merchantOrderId,
+        amount,
+        paymentCode,
+        resultCode,
+        reference
+      });
+
+      const isValid = duitkuService.verifyCallbackSignature({
+        merchantCode,
+        amount,
+        merchantOrderId,
+        signature
+      });
+
+      if (!isValid) {
+        return res.status(401).json({
+          success: false,
+          message: 'Signature callback Duitku tidak valid.'
+        });
+      }
+
+      if (String(resultCode) !== '00') {
+        return res.status(200).json({
+          success: true,
+          ignored: true,
+          message: `Callback Duitku diterima dengan resultCode=${resultCode} (belum lunas).`
+        });
+      }
+
+      let payment = await db.payments.findByBookingId(merchantOrderId);
+      if (!payment && reference) {
+        payment = await db.payments.findByVaNumber(reference);
+      }
+      if (!payment) {
+        return res.status(404).json({
+          success: false,
+          message: `Data pembayaran tidak ditemukan untuk order ${merchantOrderId}.`
+        });
+      }
+
+      const result = await paymentService.processPaymentSuccess(
+        payment.id,
+        reference || `DUITKU-${Date.now()}`
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: 'Callback Duitku berhasil diproses. Booking CONFIRMED dan Tiket QR & PIN aktif.',
+        data: {
+          booking_id: result.booking.id,
+          ticket_id: result.ticket?.id || null,
+          reference: reference || null,
+          productDetail,
+          additionalParam,
+          merchantUserId
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Status Konfigurasi Duitku (Aman — tanpa API Key)
+   */
+  async getDuitkuConfig(_req, res) {
+    res.json({
+      success: true,
+      data: duitkuService.getPublicStatus()
+    });
+  }
+
+  /**
+   * Cek Status Pembayaran (otomatis sinkron dengan Duitku jika aktif & masih UNPAID)
    */
   async getStatus(req, res, next) {
     try {
       const { id } = req.params;
-      const payment = await db.payments.findById(id);
+      let payment = await db.payments.findById(id);
 
       if (!payment) {
         return res.status(404).json({ success: false, message: 'Data pembayaran tidak ditemukan.' });
@@ -151,6 +245,22 @@ class PaymentController {
             success: false,
             message: 'Akses ditolak. Anda tidak berhak melihat status pembayaran ini.'
           });
+        }
+      }
+
+      // Jika Duitku aktif dan status masih UNPAID, cek langsung ke Duitku transactionStatus
+      if (payment.status !== 'PAID' && payment.va_bank === 'DUITKU_QRIS' && duitkuService.isConfigured()) {
+        try {
+          const dStatus = await duitkuService.checkTransactionStatus(payment.booking_id);
+          if (dStatus && dStatus.isPaid) {
+            const paidResult = await paymentService.processPaymentSuccess(
+              payment.id,
+              dStatus.reference || `DUITKU-SYNC-${Date.now()}`
+            );
+            payment = paidResult.payment;
+          }
+        } catch (syncErr) {
+          console.warn('[DUITKU Status Sync Notice]', syncErr.message);
         }
       }
 

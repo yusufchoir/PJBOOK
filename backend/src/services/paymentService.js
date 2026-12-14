@@ -2,6 +2,7 @@ const QRCode = require('qrcode');
 const db = require('../db');
 const ticketService = require('./ticketService');
 const notificationService = require('./notificationService');
+const duitkuService = require('./duitkuService');
 const { SETTINGS } = require('../config/constants');
 
 const DUMMY_QRIS_STATIC =
@@ -51,24 +52,57 @@ class PaymentService {
 
   /**
    * Inisialisasi Pembayaran QRIS Dinamis untuk Booking baru
+   * Jika DUITKU_MERCHANT_CODE & DUITKU_API_KEY diisi di .env, otomatis terhubung ke Duitku API V2.
+   * Jika kosong, berjalan dalam mode QRIS Dummy / Simulasi.
    */
   async createAutoPayment(booking) {
-    const paymentRef = this.generateAutoPaymentRef();
+    let paymentRef = this.generateAutoPaymentRef();
     const expiredAt = new Date(Date.now() + SETTINGS.VA_EXPIRY_MINUTES * 60000).toISOString();
+
+    let paymentProvider = 'SIMULATION';
+    let duitkuEnv = null;
+    let duitkuReference = null;
+    let paymentUrl = null;
+    let qrisPayload = null;
+
+    if (duitkuService.isConfigured()) {
+      try {
+        const duitkuRes = await duitkuService.createTransaction(booking, SETTINGS.VA_EXPIRY_MINUTES);
+        paymentProvider = 'DUITKU';
+        duitkuEnv = duitkuRes.env;
+        duitkuReference = duitkuRes.reference;
+        paymentUrl = duitkuRes.paymentUrl || null;
+        if (duitkuRes.reference) {
+          paymentRef = duitkuRes.reference;
+        }
+        if (duitkuRes.qrString) {
+          qrisPayload = duitkuRes.qrString;
+        }
+        console.log(`[DUITKU ${duitkuRes.env.toUpperCase()}] Transaksi dibuat: order=${booking.id} ref=${duitkuRes.reference}`);
+      } catch (err) {
+        console.error('[DUITKU Inquiry Error]', err.message);
+        if (process.env.DUITKU_STRICT === 'true') {
+          throw err;
+        }
+      }
+    }
 
     const payment = await db.payments.create({
       id: `PAY-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 90)}`,
       booking_id: booking.id,
       payment_method: 'QRIS',
-      va_bank: 'QRIS',
+      va_bank: paymentProvider === 'DUITKU' ? 'DUITKU_QRIS' : 'QRIS',
       va_number: paymentRef,
       amount: booking.total_price,
       expired_at: expiredAt,
       status: 'UNPAID'
     });
 
-    const staticQris = (process.env.QRIS_STATIC_STRING || '').trim();
-    const qrisPayload = this.buildDynamicQrisPayload(staticQris, booking.total_price);
+    if (!qrisPayload) {
+      const staticQris = (process.env.QRIS_STATIC_STRING || '').trim();
+      qrisPayload = this.buildDynamicQrisPayload(staticQris, booking.total_price);
+    }
+
     let qrisQrUrl = null;
     try {
       qrisQrUrl = await QRCode.toDataURL(qrisPayload, {
@@ -83,6 +117,10 @@ class PaymentService {
 
     return {
       ...payment,
+      payment_provider: paymentProvider,
+      duitku_env: duitkuEnv,
+      duitku_reference: duitkuReference,
+      payment_url: paymentUrl,
       qris_qr_url: qrisQrUrl,
       qris_payload: qrisPayload,
       is_dynamic_qris: Boolean(qrisQrUrl)
