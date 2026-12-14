@@ -14,6 +14,10 @@ function resolveJwtSecret() {
 
   if (process.env.NODE_ENV === 'production') {
     if (!envSecret || envSecret.length < 32 || WEAK_SECRETS.has(envSecret)) {
+      console.error(
+        '\n[FATAL][AUTH] JWT_SECRET belum diisi atau terlalu pendek (< 32 karakter) di mode production.\n' +
+        'Solusi di Coolify: buka tab Environment Variables, tambahkan JWT_SECRET minimal 32 karakter (contoh: openssl rand -hex 32), lalu klik Redeploy.\n'
+      );
       throw new Error('JWT_SECRET wajib disetel (minimal 32 karakter dan bukan nilai default) pada mode production.');
     }
     return envSecret;
