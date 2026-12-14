@@ -1185,6 +1185,54 @@ const db = {
     }
   },
 
+  // APP SETTINGS REPO (Key-Value JSON persisted in MySQL or in-memory)
+  settings: {
+    _tableReady: false,
+
+    async _ensureTable() {
+      if (!isMysqlConnected || this._tableReady) return;
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS app_settings (
+          setting_key VARCHAR(100) PRIMARY KEY,
+          setting_value TEXT,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+      this._tableReady = true;
+    },
+
+    async get(key) {
+      if (isMysqlConnected) {
+        await this._ensureTable();
+        const [rows] = await mysqlPool.query('SELECT setting_value FROM app_settings WHERE setting_key = ?', [key]);
+        if (!rows[0] || rows[0].setting_value == null) return null;
+        try {
+          return JSON.parse(rows[0].setting_value);
+        } catch (_) {
+          return rows[0].setting_value;
+        }
+      }
+      if (!store.settings) store.settings = {};
+      return store.settings[key] !== undefined ? store.settings[key] : null;
+    },
+
+    async set(key, value) {
+      if (isMysqlConnected) {
+        await this._ensureTable();
+        const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+        await mysqlPool.query(
+          `INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+          [key, serialized]
+        );
+        return value;
+      }
+      if (!store.settings) store.settings = {};
+      store.settings[key] = value;
+      return value;
+    }
+  },
+
   // REPORTS HELPER
   reports: {
     async getDashboardStats() {

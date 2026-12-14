@@ -227,6 +227,57 @@ class PaymentController {
   }
 
   /**
+   * Ambil Pengaturan Duitku untuk Super Admin (API Key dimasking)
+   */
+  async getDuitkuSettings(_req, res, next) {
+    try {
+      await duitkuService.loadFromDb(db);
+      res.json({
+        success: true,
+        data: duitkuService.getAdminSettings()
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Simpan Pengaturan Duitku dari Dashboard Super Admin
+   */
+  async updateDuitkuSettings(req, res, next) {
+    try {
+      const saved = await duitkuService.saveSettings(db, req.body || {});
+      res.json({
+        success: true,
+        message: 'Pengaturan Payment Gateway Duitku berhasil disimpan.',
+        data: saved
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Tes Koneksi Kredensial Duitku langsung ke API Duitku
+   */
+  async testDuitkuConnection(_req, res, next) {
+    try {
+      await duitkuService.loadFromDb(db);
+      const result = await duitkuService.testConnection();
+      res.json({
+        success: result.ok,
+        ...result
+      });
+    } catch (err) {
+      res.json({
+        success: false,
+        ok: false,
+        message: `Gagal menghubungi server Duitku: ${err.message}`
+      });
+    }
+  }
+
+  /**
    * Cek Status Pembayaran (otomatis sinkron dengan Duitku jika aktif & masih UNPAID)
    */
   async getStatus(req, res, next) {

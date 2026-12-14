@@ -125,4 +125,82 @@ describe('Duitku.com Payment Gateway Integration', () => {
     assert.equal(updated.payment.status, 'PAID');
     assert.ok(updated.ticket && updated.ticket.pin_code && updated.ticket.qr_token);
   });
+
+  it('allows SUPER_ADMIN to get and update Duitku settings while masking API key and blocking non-superadmin', async () => {
+    // Unauthenticated -> 401
+    const unauth = await fetch(`${baseUrl}/api/payments/duitku/settings`);
+    assert.equal(unauth.status, 401);
+
+    // Regular ADMIN -> 403
+    const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@patrabooking.com', password: 'admin123' })
+    });
+    const { token: adminToken } = await adminLogin.json();
+    const adminForbidden = await fetch(`${baseUrl}/api/payments/duitku/settings`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(adminForbidden.status, 403);
+
+    // SUPER_ADMIN -> 200 & can update settings
+    const superLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'superadmin@patrabooking.com', password: 'admin123' })
+    });
+    const { token: superToken } = await superLogin.json();
+
+    try {
+      const saveRes = await fetch(`${baseUrl}/api/payments/duitku/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superToken}`
+        },
+        body: JSON.stringify({
+          enabled: true,
+          env: 'production',
+          merchant_code: 'D12345',
+          api_key: 'live_secret_key_9876',
+          payment_method: 'NQ',
+          callback_url: 'https://pjbook.maudynetwork.id/api/payments/duitku/callback',
+          return_url: 'https://pjbook.maudynetwork.id'
+        })
+      });
+      assert.equal(saveRes.status, 200);
+      const saveBody = await saveRes.json();
+      assert.equal(saveBody.success, true);
+      assert.equal(saveBody.data.env, 'production');
+      assert.equal(saveBody.data.merchant_code, 'D12345');
+      assert.equal(saveBody.data.payment_method, 'NQ');
+      assert.equal(saveBody.data.has_api_key, true);
+      assert.equal(saveBody.data.api_key_masked.endsWith('9876'), true);
+      assert.equal('api_key' in saveBody.data, false);
+      assert.equal(saveBody.data.source, 'database');
+
+      // Re-saving without api_key preserves existing key
+      const save2Res = await fetch(`${baseUrl}/api/payments/duitku/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superToken}`
+        },
+        body: JSON.stringify({
+          enabled: false,
+          env: 'sandbox',
+          merchant_code: 'D12345',
+          api_key: '',
+          payment_method: 'SP'
+        })
+      });
+      const save2Body = await save2Res.json();
+      assert.equal(save2Body.data.enabled, false);
+      assert.equal(save2Body.data.configured, false);
+      assert.equal(save2Body.data.has_api_key, true);
+      assert.equal(save2Body.data.api_key_masked.endsWith('9876'), true);
+    } finally {
+      duitkuService.resetOverride();
+    }
+  });
 });

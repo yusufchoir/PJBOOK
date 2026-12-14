@@ -13,21 +13,57 @@ const crypto = require('crypto');
  * Signature Status     : MD5(merchantCode + merchantOrderId + apiKey)
  */
 class DuitkuService {
+  constructor() {
+    this._override = null;
+  }
+
+  async loadFromDb(db) {
+    try {
+      if (db?.settings?.get) {
+        const saved = await db.settings.get('duitku_config');
+        if (saved && typeof saved === 'object') {
+          this._override = saved;
+        }
+      }
+    } catch (err) {
+      console.warn('[Duitku] Gagal memuat pengaturan dari DB:', err.message);
+    }
+    return this.getAdminSettings();
+  }
+
+  resetOverride() {
+    this._override = null;
+  }
+
   getConfig() {
-    const merchantCode = (process.env.DUITKU_MERCHANT_CODE || '').trim();
-    const apiKey = (process.env.DUITKU_API_KEY || '').trim();
-    const env = (process.env.DUITKU_ENV || 'sandbox').trim().toLowerCase() === 'production'
-      ? 'production'
-      : 'sandbox';
-    const paymentMethod = (process.env.DUITKU_PAYMENT_METHOD || 'SP').trim().toUpperCase();
+    const ov = this._override || {};
+    const enabled = ov.enabled !== undefined ? Boolean(ov.enabled) : true;
+    const merchantCode = String(
+      ov.merchant_code !== undefined && ov.merchant_code !== ''
+        ? ov.merchant_code
+        : (process.env.DUITKU_MERCHANT_CODE || '')
+    ).trim();
+    const apiKey = String(
+      ov.api_key !== undefined && ov.api_key !== ''
+        ? ov.api_key
+        : (process.env.DUITKU_API_KEY || '')
+    ).trim();
+    const rawEnv = String(ov.env || process.env.DUITKU_ENV || 'sandbox').trim().toLowerCase();
+    const env = rawEnv === 'production' ? 'production' : 'sandbox';
+    const paymentMethod = String(ov.payment_method || process.env.DUITKU_PAYMENT_METHOD || 'SP').trim().toUpperCase();
     const publicBase = (process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 5050}`).replace(/\/+$/, '');
-    const callbackUrl = (process.env.DUITKU_CALLBACK_URL || `${publicBase}/api/payments/duitku/callback`).trim();
-    const returnUrl = (process.env.DUITKU_RETURN_URL || publicBase).trim();
+    const callbackUrl = String(
+      ov.callback_url || process.env.DUITKU_CALLBACK_URL || `${publicBase}/api/payments/duitku/callback`
+    ).trim();
+    const returnUrl = String(
+      ov.return_url || process.env.DUITKU_RETURN_URL || publicBase
+    ).trim();
     const baseUrl = env === 'production'
       ? 'https://passport.duitku.com'
       : 'https://sandbox.duitku.com';
 
     return {
+      enabled,
       merchantCode,
       apiKey,
       env,
@@ -39,18 +75,123 @@ class DuitkuService {
   }
 
   isConfigured() {
-    const { merchantCode, apiKey } = this.getConfig();
-    return Boolean(merchantCode && apiKey);
+    const { enabled, merchantCode, apiKey } = this.getConfig();
+    return Boolean(enabled && merchantCode && apiKey);
   }
 
   getPublicStatus() {
     const cfg = this.getConfig();
     return {
       configured: this.isConfigured(),
+      enabled: cfg.enabled,
       env: cfg.env,
       payment_method: cfg.paymentMethod,
       callback_url: cfg.callbackUrl,
       return_url: cfg.returnUrl
+    };
+  }
+
+  getAdminSettings() {
+    const cfg = this.getConfig();
+    const maskedKey = cfg.apiKey
+      ? `${'*'.repeat(Math.max(4, cfg.apiKey.length - 4))}${cfg.apiKey.slice(-4)}`
+      : '';
+    return {
+      configured: this.isConfigured(),
+      enabled: cfg.enabled,
+      env: cfg.env,
+      merchant_code: cfg.merchantCode,
+      has_api_key: Boolean(cfg.apiKey),
+      api_key_masked: maskedKey,
+      payment_method: cfg.paymentMethod,
+      callback_url: cfg.callbackUrl,
+      return_url: cfg.returnUrl,
+      source: this._override ? 'database' : (cfg.merchantCode || cfg.apiKey ? 'env' : 'none')
+    };
+  }
+
+  async saveSettings(db, payload = {}) {
+    const prev = this._override || {};
+    const next = {
+      enabled: payload.enabled !== undefined ? Boolean(payload.enabled) : (prev.enabled !== undefined ? prev.enabled : true),
+      env: String(payload.env || prev.env || process.env.DUITKU_ENV || 'sandbox').trim().toLowerCase() === 'production'
+        ? 'production'
+        : 'sandbox',
+      merchant_code: payload.merchant_code !== undefined
+        ? String(payload.merchant_code).trim()
+        : (prev.merchant_code || ''),
+      api_key: payload.clear_api_key
+        ? ''
+        : (payload.api_key && String(payload.api_key).trim()
+            ? String(payload.api_key).trim()
+            : (prev.api_key || '')),
+      payment_method: String(payload.payment_method || prev.payment_method || process.env.DUITKU_PAYMENT_METHOD || 'SP')
+        .trim()
+        .toUpperCase() || 'SP',
+      callback_url: payload.callback_url !== undefined
+        ? String(payload.callback_url).trim()
+        : (prev.callback_url || ''),
+      return_url: payload.return_url !== undefined
+        ? String(payload.return_url).trim()
+        : (prev.return_url || '')
+    };
+
+    if (db?.settings?.set) {
+      await db.settings.set('duitku_config', next);
+    }
+    this._override = next;
+    return this.getAdminSettings();
+  }
+
+  async testConnection() {
+    const cfg = this.getConfig();
+    if (!cfg.merchantCode || !cfg.apiKey) {
+      return {
+        ok: false,
+        message: 'Merchant Code dan API Key Duitku wajib diisi terlebih dahulu.'
+      };
+    }
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const datetime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    const amount = 10000;
+    const signature = crypto
+      .createHash('sha256')
+      .update(`${cfg.merchantCode}${amount}${datetime}${cfg.apiKey}`)
+      .digest('hex');
+
+    const endpoint = `${cfg.baseUrl}/webapi/api/merchant/paymentmethod/getpaymentmethod`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        merchantcode: cfg.merchantCode,
+        amount,
+        datetime,
+        signature
+      })
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && String(data.responseCode) === '00') {
+      const methods = Array.isArray(data.paymentFee) ? data.paymentFee.map(m => ({
+        code: m.paymentMethod,
+        name: m.paymentName,
+        fee: m.totalFee
+      })) : [];
+      return {
+        ok: true,
+        env: cfg.env,
+        message: `Koneksi ke Duitku (${cfg.env.toUpperCase()}) berhasil! ${methods.length} channel pembayaran tersedia.`,
+        methods
+      };
+    }
+
+    return {
+      ok: false,
+      env: cfg.env,
+      message: `Koneksi Duitku gagal: ${data.Message || data.responseMessage || `HTTP ${response.status}`}`
     };
   }
 

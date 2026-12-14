@@ -198,6 +198,30 @@ export const api = {
     return res.json();
   },
 
+  async getDuitkuSettings() {
+    const res = await fetch(`${API_BASE}/payments/duitku/settings`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async updateDuitkuSettings(data) {
+    const res = await fetch(`${API_BASE}/payments/duitku/settings`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async testDuitkuConnection() {
+    const res = await fetch(`${API_BASE}/payments/duitku/test`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // IOT ACCESS CONTROL (HIKVISION DS-K1T342MFX ISAPI & WEBHOOK)
   async validateIoTAccess({ device_id, access_method, credential, device_key, bypass_time_window = false }) {
     const authHeaders = getAuthHeaders();

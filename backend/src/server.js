@@ -23,6 +23,7 @@ const superAdminServer = ENABLE_MULTI_PORT && SUPERADMIN_PORT !== CUSTOMER_PORT 
 async function start() {
   try {
     const dbStatus = await db.init();
+    await duitkuService.loadFromDb(db);
 
     customerServer.listen(CUSTOMER_PORT, () => {
       console.log(`\n==================================================================`);

@@ -14,6 +14,26 @@ router.post('/duitku/callback', paymentController.duitkuCallback);
 // Info status konfigurasi Duitku (tanpa API Key)
 router.get('/duitku/config', paymentController.getDuitkuConfig);
 
+// Pengaturan Duitku khusus Super Admin (simpan ke DB & tes koneksi)
+router.get(
+  '/duitku/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.getDuitkuSettings
+);
+router.put(
+  '/duitku/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.updateDuitkuSettings
+);
+router.post(
+  '/duitku/test',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.testDuitkuConnection
+);
+
 // Approval pembayaran manual oleh Admin / Super Admin
 router.post(
   '/approve-booking/:booking_id',
