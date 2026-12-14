@@ -1,8 +1,45 @@
+const net = require('net');
 const iotService = require('../services/iotService');
 const hikvisionService = require('../services/hikvisionService');
 const db = require('../db');
 const { ROLES } = require('../config/constants');
 const { verifyHikvisionWebhook, timingSafeEqualStr } = require('../middleware/webhookAuth');
+
+function probeTcpDevice(host, port = 80, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const cleanHost = String(host || '').trim();
+    const cleanPort = Number(port) || 80;
+    if (!cleanHost) {
+      return resolve({ online: false, latency_ms: null, reason: 'NO_IP' });
+    }
+
+    const startedAt = Date.now();
+    const socket = new net.Socket();
+    let settled = false;
+
+    const finish = (online, reason = null) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve({
+        online,
+        latency_ms: online ? Date.now() - startedAt : null,
+        reason
+      });
+    };
+
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true, null));
+    socket.once('timeout', () => finish(false, 'TIMEOUT'));
+    socket.once('error', (err) => finish(false, err.code || 'UNREACHABLE'));
+
+    try {
+      socket.connect(cleanPort, cleanHost);
+    } catch (err) {
+      finish(false, err.code || 'CONNECT_ERROR');
+    }
+  });
+}
 
 class IoTController {
   /**
@@ -183,12 +220,64 @@ class IoTController {
 
   /**
    * Ambil Daftar Perangkat Mesin IoT Access Door (tanpa ekspos api_key)
+   * Mendukung ?probe=true untuk cek koneksi TCP real-time (ONLINE / OFFLINE)
    */
   async getDevices(req, res, next) {
     try {
       const devices = await db.iotDevices.findAll();
-      const safeDevices = devices.map(({ api_key, ...safe }) => safe);
+      const shouldProbe = req.query.probe === 'true' || req.query.probe === '1';
+
+      if (shouldProbe) {
+        const checked = await this._probeAndUpdateDevices(devices);
+        return res.json({ success: true, count: checked.length, data: checked });
+      }
+
+      const safeDevices = devices.map(({ api_key, ...safe }) => ({
+        ...safe,
+        is_online: String(safe.status || '').toUpperCase() === 'ONLINE'
+      }));
       res.json({ success: true, count: safeDevices.length, data: safeDevices });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async _probeAndUpdateDevices(devices) {
+    const checkedAt = new Date().toISOString();
+    return Promise.all(
+      devices.map(async (dev) => {
+        const probe = await probeTcpDevice(dev.ip_address, dev.isapi_port || 80, 1500);
+        const nextStatus = probe.online ? 'ONLINE' : 'OFFLINE';
+        let updated = dev;
+        try {
+          if (probe.online) {
+            updated = (await db.iotDevices.updateHeartbeat(dev.id, dev.ip_address)) || dev;
+          } else {
+            updated = (await db.iotDevices.update(dev.id, { status: 'OFFLINE' })) || dev;
+          }
+        } catch (_) {}
+
+        const { api_key, ...safe } = updated;
+        return {
+          ...safe,
+          status: nextStatus,
+          is_online: probe.online,
+          latency_ms: probe.latency_ms,
+          status_reason: probe.reason,
+          checked_at: checkedAt
+        };
+      })
+    );
+  }
+
+  /**
+   * Cek status koneksi Online / Offline seluruh perangkat Access Door secara real-time
+   */
+  async checkDevicesStatus(req, res, next) {
+    try {
+      const devices = await db.iotDevices.findAll();
+      const checked = await this._probeAndUpdateDevices(devices);
+      res.json({ success: true, count: checked.length, data: checked });
     } catch (err) {
       next(err);
     }
@@ -231,6 +320,9 @@ class IoTController {
         }
       }
 
+      const probe = await probeTcpDevice(ip_address, isapi_port, 1200);
+      const initialStatus = probe.online ? 'ONLINE' : 'OFFLINE';
+
       const created = await db.iotDevices.create({
         id,
         name,
@@ -243,14 +335,21 @@ class IoTController {
         isapi_username,
         api_key,
         door_no,
-        relay_duration_ms
+        relay_duration_ms,
+        status: initialStatus
       });
 
       const { api_key: _hidden, ...safeDevice } = created || {};
       res.status(201).json({
         success: true,
-        message: `Perangkat access door '${safeDevice.name}' berhasil ditambahkan.`,
-        data: safeDevice
+        message: `Perangkat access door '${safeDevice.name}' berhasil ditambahkan (Status: ${initialStatus}).`,
+        data: {
+          ...safeDevice,
+          status: initialStatus,
+          is_online: probe.online,
+          latency_ms: probe.latency_ms,
+          status_reason: probe.reason
+        }
       });
     } catch (err) {
       next(err);
@@ -267,11 +366,21 @@ class IoTController {
       if (!updated) {
         return res.status(404).json({ success: false, message: 'Perangkat access door tidak ditemukan.' });
       }
-      const { api_key: _hidden, ...safeDevice } = updated;
+      const probe = await probeTcpDevice(updated.ip_address, updated.isapi_port || 80, 1200);
+      const nextStatus = probe.online ? 'ONLINE' : 'OFFLINE';
+      const synced = (await db.iotDevices.update(id, { status: nextStatus })) || updated;
+
+      const { api_key: _hidden, ...safeDevice } = synced;
       res.json({
         success: true,
-        message: `Perangkat '${safeDevice.name}' berhasil diperbarui.`,
-        data: safeDevice
+        message: `Perangkat '${safeDevice.name}' berhasil diperbarui (Status: ${nextStatus}).`,
+        data: {
+          ...safeDevice,
+          status: nextStatus,
+          is_online: probe.online,
+          latency_ms: probe.latency_ms,
+          status_reason: probe.reason
+        }
       });
     } catch (err) {
       next(err);

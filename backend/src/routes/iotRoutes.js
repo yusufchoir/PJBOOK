@@ -10,6 +10,8 @@ const validateAccess = iotController.validateAccess.bind(iotController);
 const hikvisionEventWebhook = iotController.hikvisionEventWebhook.bind(iotController);
 const remoteControlDoor = iotController.remoteControlDoor.bind(iotController);
 const syncTicketToTerminal = iotController.syncTicketToTerminal.bind(iotController);
+const getDevices = iotController.getDevices.bind(iotController);
+const checkDevicesStatus = iotController.checkDevicesStatus.bind(iotController);
 
 // 1. Validasi akses pintu (QR Code / PIN) - wajib device_key untuk non-staff
 router.post('/access/validate', optionalAuthenticate, validateAccess);
@@ -26,8 +28,9 @@ router.post('/hikvision/sync-ticket', authenticate, requireRole(ROLES.ADMIN, ROL
 // 5. Heartbeat ping dari terminal (wajib device_key atau staff auth)
 router.post('/heartbeat', optionalAuthenticate, iotController.heartbeat);
 
-// 6. CRUD terminal Access Door (Hikvision, Dahua, ZKTeco, ESP32, Brand Lainnya) - Admin & Super Admin
-router.get('/devices', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.getDevices);
+// 6. CRUD & Cek Status Online/Offline terminal Access Door (Admin & Super Admin)
+router.get('/devices', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), getDevices);
+router.post('/devices/check-status', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), checkDevicesStatus);
 router.post('/devices', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.createDevice);
 router.put('/devices/:id', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.updateDevice);
 router.delete('/devices/:id', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.deleteDevice);

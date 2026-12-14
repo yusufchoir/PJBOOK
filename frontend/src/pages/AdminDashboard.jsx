@@ -46,6 +46,7 @@ export default function AdminDashboard() {
   const [scheduleFilterMode, setScheduleFilterMode] = useState('ALL'); // 'ALL' | 'DATE'
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
   const [doorStatusMsg, setDoorStatusMsg] = useState('');
+  const [checkingDevices, setCheckingDevices] = useState(false);
 
   // Modal Tambah / Edit Device Access Door (Multi-Brand)
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
@@ -119,6 +120,42 @@ export default function AdminDashboard() {
     }, 4000);
     return () => clearInterval(timer);
   }, [scheduleDate, isAdmin]);
+
+  // Cek status koneksi (Online / Offline) perangkat access door sekali saat masuk /admin
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.checkIoTDevicesStatus();
+        if (active && res?.success && Array.isArray(res.data)) {
+          setIotDevices(res.data);
+        }
+      } catch (_) {
+        // biarkan fallback data dari loadOperationalData
+      }
+    })();
+    return () => { active = false; };
+  }, [isAdmin]);
+
+  const handleCheckDevicesStatus = async () => {
+    setCheckingDevices(true);
+    try {
+      const res = await api.checkIoTDevicesStatus();
+      if (res?.success && Array.isArray(res.data)) {
+        setIotDevices(res.data);
+        const onlineCount = res.data.filter(d => String(d.status || '').toUpperCase() === 'ONLINE').length;
+        const offlineCount = res.data.length - onlineCount;
+        setDoorStatusMsg(`✅ Status perangkat diperbarui: ${onlineCount} Online, ${offlineCount} Offline.`);
+      } else {
+        setDoorStatusMsg(`⚠️ Gagal mengecek status perangkat: ${res?.message || 'Unknown error'}`);
+      }
+    } catch (err) {
+      setDoorStatusMsg('⚠️ Gagal menghubungi server untuk cek status perangkat.');
+    } finally {
+      setCheckingDevices(false);
+    }
+  };
 
   const handleAdminLogin = async (e) => {
     if (e) e.preventDefault();
@@ -1218,9 +1255,60 @@ export default function AdminDashboard() {
                 </p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f0fdf4', color: '#166534', padding: '4px 10px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
-                  {iotDevices.length} DEVICE TERDAFTAR
-                </span>
+                {(() => {
+                  const onlineCount = iotDevices.filter(d => String(d.status || '').toUpperCase() === 'ONLINE').length;
+                  const offlineCount = iotDevices.length - onlineCount;
+                  return (
+                    <>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        background: onlineCount > 0 ? '#f0fdf4' : '#fef2f2',
+                        color: onlineCount > 0 ? '#166534' : '#b91c1c',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        border: `1px solid ${onlineCount > 0 ? '#bbf7d0' : '#fecaca'}`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem'
+                      }}>
+                        <span style={{
+                          width: '7px',
+                          height: '7px',
+                          borderRadius: '50%',
+                          background: onlineCount > 0 ? '#16a34a' : '#dc2626',
+                          display: 'inline-block'
+                        }} />
+                        {onlineCount} ONLINE • {offlineCount} OFFLINE
+                      </span>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f8fafc', color: '#334155', padding: '4px 10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+                        {iotDevices.length} DEVICE TERDAFTAR
+                      </span>
+                    </>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={handleCheckDevicesStatus}
+                  disabled={checkingDevices}
+                  title="Cek status koneksi Online / Offline semua perangkat"
+                  style={{
+                    padding: '0.52rem 0.85rem',
+                    borderRadius: '9px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: checkingDevices ? 'wait' : 'pointer',
+                    opacity: checkingDevices ? 0.65 : 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem'
+                  }}
+                >
+                  <RefreshCw size={14} /> {checkingDevices ? 'Mengecek...' : 'Cek Status'}
+                </button>
                 <button
                   type="button"
                   onClick={openAddDeviceModal}
@@ -1276,6 +1364,7 @@ export default function AdminDashboard() {
                 iotDevices.map(dev => {
                   const badge = getBrandBadge(dev.device_type);
                   const linkedCourt = courts.find(c => Number(c.id) === Number(dev.court_id));
+                  const isOnline = String(dev.status || '').toUpperCase() === 'ONLINE';
                   return (
                     <div
                       key={dev.id}
@@ -1291,21 +1380,50 @@ export default function AdminDashboard() {
                       }}
                     >
                       <div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                           <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', color: '#0f766e', fontWeight: 700 }}>
                             {dev.id}
                           </span>
-                          <span style={{
-                            fontSize: '0.66rem',
-                            fontWeight: 800,
-                            padding: '2px 7px',
-                            borderRadius: '6px',
-                            background: badge.bg,
-                            color: badge.color,
-                            border: `1px solid ${badge.border}`
-                          }}>
-                            {badge.label}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <span
+                              title={isOnline
+                                ? `Device Online${dev.latency_ms != null ? ` (${dev.latency_ms}ms)` : ''}`
+                                : `Device Offline${dev.status_reason ? ` (${dev.status_reason})` : ' — tidak terjangkau'}`}
+                              style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                background: isOnline ? '#ecfdf5' : '#fef2f2',
+                                color: isOnline ? '#047857' : '#dc2626',
+                                border: `1px solid ${isOnline ? '#a7f3d0' : '#fecaca'}`,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem'
+                              }}
+                            >
+                              <span style={{
+                                width: '6px',
+                                height: '6px',
+                                borderRadius: '50%',
+                                background: isOnline ? '#10b981' : '#ef4444',
+                                display: 'inline-block'
+                              }} />
+                              {isOnline ? 'ONLINE' : 'OFFLINE'}
+                              {isOnline && dev.latency_ms != null ? ` · ${dev.latency_ms}ms` : ''}
+                            </span>
+                            <span style={{
+                              fontSize: '0.66rem',
+                              fontWeight: 800,
+                              padding: '2px 7px',
+                              borderRadius: '6px',
+                              background: badge.bg,
+                              color: badge.color,
+                              border: `1px solid ${badge.border}`
+                            }}>
+                              {badge.label}
+                            </span>
+                          </div>
                         </div>
                         <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#0f172a', marginTop: '0.35rem' }}>
                           {dev.name}
@@ -1315,6 +1433,16 @@ export default function AdminDashboard() {
                         </div>
                         <div style={{ fontSize: '0.74rem', color: '#475569', marginTop: '0.2rem' }}>
                           📍 {linkedCourt ? linkedCourt.name : (dev.location || 'Pintu Utama')}
+                        </div>
+                        <div style={{
+                          fontSize: '0.71rem',
+                          color: isOnline ? '#047857' : '#b91c1c',
+                          marginTop: '0.35rem',
+                          fontWeight: 600
+                        }}>
+                          {isOnline
+                            ? `● Terhubung${dev.latency_ms != null ? ` (${dev.latency_ms} ms)` : ''}`
+                            : '● Offline — perangkat tidak terjangkau di jaringan'}
                         </div>
                       </div>
 

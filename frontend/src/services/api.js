@@ -215,8 +215,17 @@ export const api = {
     return res.json();
   },
 
-  async getIoTDevices() {
-    const res = await fetch(`${API_BASE}/iot/devices`, {
+  async getIoTDevices({ probe = false } = {}) {
+    const query = probe ? '?probe=true' : '';
+    const res = await fetch(`${API_BASE}/iot/devices${query}`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async checkIoTDevicesStatus() {
+    const res = await fetch(`${API_BASE}/iot/devices/check-status`, {
+      method: 'POST',
       headers: getAuthHeaders()
     });
     return res.json();

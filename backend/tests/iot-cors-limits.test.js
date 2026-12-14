@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const net = require('node:net');
 
 process.env.DB_TYPE = 'memory';
 process.env.NODE_ENV = 'test';
@@ -205,5 +206,98 @@ describe('IoT Webhook, Device Auth, Body Limits & CORS', () => {
       headers: { Authorization: `Bearer ${adminToken}` }
     });
     assert.equal(delRes.status, 200);
+  });
+
+  it('probes TCP connectivity and reports accurate ONLINE / OFFLINE status for access door devices', async () => {
+    const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@patrabooking.com', password: 'admin123' })
+    });
+    const { token: adminToken } = await adminLogin.json();
+
+    // Start a local mock TCP server to simulate an ONLINE access door device
+    const mockDoor = net.createServer((socket) => socket.end());
+    await new Promise((resolve) => mockDoor.listen(0, '127.0.0.1', resolve));
+    const { port: onlinePort } = mockDoor.address();
+
+    let onlineId;
+    let offlineId;
+    try {
+      const onlineCreate = await fetch(`${baseUrl}/api/iot/devices`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          name: 'Mock Online Door',
+          device_type: 'HIKVISION',
+          ip_address: '127.0.0.1',
+          isapi_port: onlinePort,
+          api_key: 'secret_online'
+        })
+      });
+      assert.equal(onlineCreate.status, 201);
+      const onlineBody = await onlineCreate.json();
+      onlineId = onlineBody.data.id;
+      assert.equal(onlineBody.data.status, 'ONLINE');
+      assert.equal(onlineBody.data.is_online, true);
+      assert.equal('api_key' in onlineBody.data, false);
+
+      const offlineCreate = await fetch(`${baseUrl}/api/iot/devices`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          name: 'Mock Offline Door',
+          device_type: 'DAHUA',
+          ip_address: '127.0.0.1',
+          isapi_port: 1,
+          api_key: 'secret_offline'
+        })
+      });
+      assert.equal(offlineCreate.status, 201);
+      const offlineBody = await offlineCreate.json();
+      offlineId = offlineBody.data.id;
+      assert.equal(offlineBody.data.status, 'OFFLINE');
+      assert.equal(offlineBody.data.is_online, false);
+
+      // POST /api/iot/devices/check-status probes all devices
+      const checkRes = await fetch(`${baseUrl}/api/iot/devices/check-status`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      assert.equal(checkRes.status, 200);
+      const checkBody = await checkRes.json();
+      assert.equal(checkBody.success, true);
+      const onlineDev = checkBody.data.find((d) => d.id === onlineId);
+      const offlineDev = checkBody.data.find((d) => d.id === offlineId);
+      assert.equal(onlineDev.status, 'ONLINE');
+      assert.equal(onlineDev.is_online, true);
+      assert.equal(typeof onlineDev.latency_ms, 'number');
+      assert.equal(offlineDev.status, 'OFFLINE');
+      assert.equal(offlineDev.is_online, false);
+      assert.equal('api_key' in onlineDev, false);
+
+      // GET /api/iot/devices?probe=true also probes
+      const probeGetRes = await fetch(`${baseUrl}/api/iot/devices?probe=true`, {
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      assert.equal(probeGetRes.status, 200);
+      const probeGetBody = await probeGetRes.json();
+      const probedOnline = probeGetBody.data.find((d) => d.id === onlineId);
+      assert.equal(probedOnline.status, 'ONLINE');
+    } finally {
+      await new Promise((resolve) => mockDoor.close(resolve));
+      if (onlineId) {
+        await fetch(`${baseUrl}/api/iot/devices/${encodeURIComponent(onlineId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${adminToken}` }
+        });
+      }
+      if (offlineId) {
+        await fetch(`${baseUrl}/api/iot/devices/${encodeURIComponent(offlineId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${adminToken}` }
+        });
+      }
+    }
   });
 });
