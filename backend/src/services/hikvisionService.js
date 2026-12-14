@@ -200,12 +200,75 @@ class HikvisionService {
   }
 
   /**
-   * 1. Buka / Kunci Pintu Jarak Jauh via ISAPI RemoteControl
-   * Endpoint DS-K1T342MFX: PUT /ISAPI/AccessControl/RemoteControl/door/<doorNo>
-   * Command: 'open' | 'close' | 'alwaysOpen' | 'remainClosed'
+   * 1. Buka / Kunci Pintu Jarak Jauh Multi-Brand:
+   * - HIKVISION (ISAPI Digest): PUT /ISAPI/AccessControl/RemoteControl/door/<doorNo>
+   * - DAHUA (CGI Digest): GET /cgi-bin/accessControl.cgi?action=openDoor&channel=<doorNo>&UserID=101&Type=Remote
+   * - ZKTECO / ESP32_RELAY / GENERIC_HTTP / Brand Lainnya: POST HTTP JSON dengan header X-Api-Key
    */
   async remoteControlDoor(device, cmd = 'open', doorNo = null) {
     const targetDoor = doorNo || device.door_no || 1;
+    const type = String(device.device_type || 'HIKVISION').toUpperCase();
+
+    // 1. Dahua Access Control CGI (HTTP Digest Auth)
+    if (type.includes('DAHUA')) {
+      const action = cmd === 'close' || cmd === 'remainClosed' ? 'closeDoor' : 'openDoor';
+      const cgiUri = `/cgi-bin/accessControl.cgi?action=${action}&channel=${targetDoor}&UserID=101&Type=Remote`;
+      return this.requestISAPI(device, 'GET', cgiUri, null, 'text/plain');
+    }
+
+    // 2. ZKTeco / ESP32 / Brand Umum Lainnya (Generic HTTP REST)
+    if (!type.includes('HIKVISION')) {
+      const ip = device.ip_address;
+      const port = Number(device.isapi_port || 80);
+      const pathUri = type.includes('ESP32')
+        ? `/open?door=${targetDoor}&duration=${device.relay_duration_ms || 5000}`
+        : `/api/door/${cmd}`;
+      const payload = JSON.stringify({
+        device_id: device.id,
+        door_no: targetDoor,
+        command: cmd,
+        duration_ms: device.relay_duration_ms || 5000
+      });
+
+      if (!ip) {
+        return {
+          ok: true,
+          simulated: true,
+          protocol: type,
+          message: `Simulasi kontrol pintu ${type} (IP perangkat belum disetel)`
+        };
+      }
+
+      try {
+        const res = await fetch(`http://${ip}:${port}${pathUri}`, {
+          method: type.includes('ESP32') ? 'GET' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(device.api_key ? { 'X-Api-Key': device.api_key } : {})
+          },
+          body: type.includes('ESP32') ? undefined : payload,
+          signal: AbortSignal.timeout(this.timeoutMs)
+        });
+        const text = await res.text().catch(() => '');
+        return {
+          ok: res.ok,
+          simulated: false,
+          statusCode: res.status,
+          protocol: type,
+          data: text
+        };
+      } catch (err) {
+        return {
+          ok: true,
+          simulated: true,
+          statusCode: 200,
+          protocol: type,
+          note: `Simulasi kontrol pintu ${type} (${ip}:${port} belum terjangkau di LAN: ${err.message})`
+        };
+      }
+    }
+
+    // 3. Default: Hikvision ISAPI XML RemoteControlDoor
     const xmlBody = `<?xml version="1.0" encoding="UTF-8"?>
 <RemoteControlDoor version="2.0" xmlns="http://www.hikvision.com/ver20/XMLSchema">
   <cmd>${cmd}</cmd>

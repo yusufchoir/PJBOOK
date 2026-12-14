@@ -132,4 +132,78 @@ describe('IoT Webhook, Device Auth, Body Limits & CORS', () => {
     });
     assert.equal(okRes.headers.get('access-control-allow-origin'), 'https://allowed.example.com');
   });
+
+  it('allows ADMIN to create, update, remote-open, and delete multi-brand access door devices (Dahua, Hikvision, Generic)', async () => {
+    const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@patrabooking.com', password: 'admin123' })
+    });
+    const { token: adminToken } = await adminLogin.json();
+
+    const custLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'budi@gmail.com', password: 'admin123' })
+    });
+    const { token: custToken } = await custLogin.json();
+
+    // Customer cannot add device
+    const custCreate = await fetch(`${baseUrl}/api/iot/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken}` },
+      body: JSON.stringify({ name: 'Unauthorized Door', device_type: 'DAHUA', ip_address: '192.168.1.200' })
+    });
+    assert.equal(custCreate.status, 403);
+
+    // Admin adds Dahua access door
+    const createRes = await fetch(`${baseUrl}/api/iot/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        name: 'Pintu Dahua Futsal 1',
+        device_type: 'DAHUA',
+        model: 'ASI1212D',
+        ip_address: '192.168.1.201',
+        isapi_port: 80,
+        door_no: 1,
+        api_key: 'super_secret_device_pass'
+      })
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.success, true);
+    assert.equal(created.data.device_type, 'DAHUA');
+    assert.equal('api_key' in created.data, false);
+    const devId = created.data.id;
+
+    // Admin triggers remote-door on Dahua device
+    const openRes = await fetch(`${baseUrl}/api/iot/hikvision/remote-door`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ device_id: devId, command: 'open' })
+    });
+    assert.equal(openRes.status, 200);
+    const openBody = await openRes.json();
+    assert.equal(openBody.success, true);
+    assert.equal(openBody.device_type, 'DAHUA');
+
+    // Admin updates device to GENERIC_HTTP
+    const updRes = await fetch(`${baseUrl}/api/iot/devices/${encodeURIComponent(devId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ name: 'Pintu Generic Baru', device_type: 'GENERIC_HTTP' })
+    });
+    assert.equal(updRes.status, 200);
+    const updBody = await updRes.json();
+    assert.equal(updBody.data.device_type, 'GENERIC_HTTP');
+    assert.equal(updBody.data.name, 'Pintu Generic Baru');
+
+    // Admin deletes device
+    const delRes = await fetch(`${baseUrl}/api/iot/devices/${encodeURIComponent(devId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(delRes.status, 200);
+  });
 });

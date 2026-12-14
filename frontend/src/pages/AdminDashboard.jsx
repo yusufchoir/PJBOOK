@@ -3,8 +3,26 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
   UserCheck, Calendar, CheckSquare, DoorOpen, LogOut,
-  Printer, RefreshCw, ChevronLeft, ChevronRight, Cpu, ShieldCheck, Search
+  Printer, RefreshCw, ChevronLeft, ChevronRight, Cpu, ShieldCheck, Search,
+  Plus, Edit3, Trash2, X
 } from 'lucide-react';
+
+const DOOR_BRAND_OPTIONS = [
+  { value: 'HIKVISION', label: 'Hikvision (ISAPI)', defaultModel: 'DS-K1T342MFX', defaultPort: 80 },
+  { value: 'DAHUA', label: 'Dahua (CGI HTTP Digest)', defaultModel: 'ASI1212D', defaultPort: 80 },
+  { value: 'ZKTECO', label: 'ZKTeco (HTTP / REST)', defaultModel: 'SpeedFace-V5L', defaultPort: 80 },
+  { value: 'ESP32_RELAY', label: 'ESP32 / WiFi Relay (HTTP)', defaultModel: 'ESP32-Relay-1CH', defaultPort: 80 },
+  { value: 'GENERIC_HTTP', label: 'Brand Umum Lainnya (Generic HTTP / Webhook)', defaultModel: 'Generic Access Door', defaultPort: 80 }
+];
+
+function getBrandBadge(deviceType) {
+  const t = String(deviceType || '').toUpperCase();
+  if (t.includes('DAHUA')) return { label: 'DAHUA', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' };
+  if (t.includes('ZKTECO')) return { label: 'ZKTECO', bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' };
+  if (t.includes('ESP32')) return { label: 'ESP32 / RELAY', bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' };
+  if (t.includes('HIKVISION')) return { label: 'HIKVISION', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
+  return { label: t || 'GENERIC HTTP', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' };
+}
 
 export default function AdminDashboard() {
   const { user, isAdmin, login, logout } = useAuth();
@@ -21,12 +39,32 @@ export default function AdminDashboard() {
 
   // Data States (Sinkron dengan Super Admin & MySQL)
   const [courts, setCourts] = useState([]);
+  const [iotDevices, setIotDevices] = useState([]);
   const [allBookings, setAllBookings] = useState([]);
   const [scheduleDate, setScheduleDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [dateBookings, setDateBookings] = useState([]);
   const [scheduleFilterMode, setScheduleFilterMode] = useState('ALL'); // 'ALL' | 'DATE'
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
   const [doorStatusMsg, setDoorStatusMsg] = useState('');
+
+  // Modal Tambah / Edit Device Access Door (Multi-Brand)
+  const [deviceModalOpen, setDeviceModalOpen] = useState(false);
+  const [editingDevice, setEditingDevice] = useState(null);
+  const [savingDevice, setSavingDevice] = useState(false);
+  const [deviceForm, setDeviceForm] = useState({
+    id: '',
+    name: '',
+    location: 'Pintu Masuk Utama',
+    court_id: '',
+    device_type: 'HIKVISION',
+    model: 'DS-K1T342MFX',
+    ip_address: '',
+    isapi_port: 80,
+    isapi_username: 'admin',
+    api_key: '',
+    door_no: 1,
+    relay_duration_ms: 5000
+  });
 
   // Walk-in POS Form
   const [walkInForm, setWalkInForm] = useState({
@@ -42,14 +80,18 @@ export default function AdminDashboard() {
   const loadOperationalData = async () => {
     if (!isAdmin) return;
     try {
-      const [courtsRes, allBookingsRes, bookDateRes, statusRes] = await Promise.all([
+      const [courtsRes, devicesRes, allBookingsRes, bookDateRes, statusRes] = await Promise.all([
         api.getCourts(),
+        api.getIoTDevices().catch(() => null),
         api.getBookings(),
         api.getBookings({ date: scheduleDate }),
         api.getStatus().catch(() => null)
       ]);
       if (statusRes?.database) {
         setDbStatus(statusRes.database);
+      }
+      if (devicesRes?.success && Array.isArray(devicesRes.data)) {
+        setIotDevices(devicesRes.data);
       }
       if (courtsRes?.success && Array.isArray(courtsRes.data)) {
         setCourts(courtsRes.data);
@@ -112,17 +154,122 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleRemoteOpenDoor = async (deviceId, courtName) => {
-    setDoorStatusMsg(`Mengirim sinyal ISAPI Buka Pintu ke ${courtName} (${deviceId})...`);
+  const handleRemoteOpenDoor = async (deviceId, label) => {
+    setDoorStatusMsg(`Mengirim sinyal Buka Pintu ke ${label} (${deviceId})...`);
     try {
       const res = await api.remoteControlHikvisionDoor(deviceId, 'open');
       if (res.success) {
-        setDoorStatusMsg(`✅ Pintu ${courtName} (${deviceId}) berhasil dibuka selama 5 detik!`);
+        setDoorStatusMsg(`✅ Pintu ${label} (${deviceId}) berhasil dibuka selama ${Math.round((res.open_duration_ms || 5000) / 1000)} detik!`);
       } else {
         setDoorStatusMsg(`⚠️ Gagal membuka pintu: ${res.message}`);
       }
     } catch (err) {
-      setDoorStatusMsg('⚠️ Gagal menghubungi perangkat Hikvision DS-K1T342MFX.');
+      setDoorStatusMsg('⚠️ Gagal menghubungi perangkat access door.');
+    }
+  };
+
+  const openAddDeviceModal = () => {
+    setEditingDevice(null);
+    setDeviceForm({
+      id: '',
+      name: '',
+      location: 'Pintu Masuk Utama',
+      court_id: courts[0]?.id ? String(courts[0].id) : '',
+      device_type: 'HIKVISION',
+      model: 'DS-K1T342MFX',
+      ip_address: '',
+      isapi_port: 80,
+      isapi_username: 'admin',
+      api_key: '',
+      door_no: 1,
+      relay_duration_ms: 5000
+    });
+    setDeviceModalOpen(true);
+  };
+
+  const openEditDeviceModal = (dev) => {
+    const matchedBrand = DOOR_BRAND_OPTIONS.find(b => String(dev.device_type || '').toUpperCase().includes(b.value))?.value || 'GENERIC_HTTP';
+    setEditingDevice(dev);
+    setDeviceForm({
+      id: dev.id || '',
+      name: dev.name || '',
+      location: dev.location || 'Pintu Masuk Utama',
+      court_id: dev.court_id ? String(dev.court_id) : '',
+      device_type: matchedBrand,
+      model: dev.model || '',
+      ip_address: dev.ip_address || '',
+      isapi_port: dev.isapi_port || 80,
+      isapi_username: dev.isapi_username || 'admin',
+      api_key: '',
+      door_no: dev.door_no || 1,
+      relay_duration_ms: dev.relay_duration_ms || 5000
+    });
+    setDeviceModalOpen(true);
+  };
+
+  const handleBrandChange = (brandValue) => {
+    const preset = DOOR_BRAND_OPTIONS.find(b => b.value === brandValue);
+    setDeviceForm(prev => ({
+      ...prev,
+      device_type: brandValue,
+      model: !editingDevice && preset ? preset.defaultModel : prev.model,
+      isapi_port: !editingDevice && preset ? preset.defaultPort : prev.isapi_port
+    }));
+  };
+
+  const handleSaveDevice = async (e) => {
+    e.preventDefault();
+    if (!deviceForm.name.trim() || !deviceForm.ip_address.trim()) {
+      alert('Nama perangkat dan IP Address / Host wajib diisi.');
+      return;
+    }
+    setSavingDevice(true);
+    try {
+      const payload = {
+        ...deviceForm,
+        court_id: deviceForm.court_id ? Number(deviceForm.court_id) : null,
+        isapi_port: Number(deviceForm.isapi_port) || 80,
+        door_no: Number(deviceForm.door_no) || 1,
+        relay_duration_ms: Number(deviceForm.relay_duration_ms) || 5000
+      };
+      if (editingDevice) {
+        delete payload.id;
+        if (!payload.api_key) delete payload.api_key;
+      } else if (!payload.id.trim()) {
+        delete payload.id;
+      }
+
+      const res = editingDevice
+        ? await api.updateIoTDevice(editingDevice.id, payload)
+        : await api.createIoTDevice(payload);
+
+      if (res.success) {
+        setDeviceModalOpen(false);
+        setEditingDevice(null);
+        setDoorStatusMsg(`✅ ${res.message}`);
+        await loadOperationalData();
+      } else {
+        alert(res.message || 'Gagal menyimpan perangkat access door.');
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan saat menyimpan perangkat.');
+    } finally {
+      setSavingDevice(false);
+    }
+  };
+
+  const handleDeleteDevice = async (dev) => {
+    if (!window.confirm(`Hapus perangkat "${dev.name}" (${dev.id})?`)) return;
+    try {
+      const res = await api.deleteIoTDevice(dev.id);
+      if (res.success) {
+        setDoorStatusMsg(`🗑️ ${res.message}`);
+        await loadOperationalData();
+      } else {
+        alert(res.message || 'Gagal menghapus perangkat.');
+      }
+    } catch (err) {
+      alert('Gagal menghapus perangkat access door.');
     }
   };
 
@@ -400,7 +547,7 @@ export default function AdminDashboard() {
             {[
               { id: 'pos', label: 'Walk-in POS & Tiket', icon: CheckSquare },
               { id: 'jadwal', label: 'Jadwal Harian Lapangan', icon: Calendar },
-              { id: 'kontrol-pintu', label: 'Kontrol Pintu Hikvision', icon: DoorOpen }
+              { id: 'kontrol-pintu', label: 'Kontrol Pintu IoT', icon: DoorOpen }
             ].map(item => {
               const Icon = item.icon;
               const active = activeSection === item.id;
@@ -1053,7 +1200,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-        {/* SECTION 3: KONTROL PINTU MANUAL HIKVISION */}
+        {/* SECTION 3: KONTROL PINTU MANUAL MULTI-BRAND */}
         <div id="section-kontrol-pintu" style={{
             background: '#ffffff',
             borderRadius: '16px',
@@ -1061,17 +1208,40 @@ export default function AdminDashboard() {
             border: '1px solid #e2e8f0',
             boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <h2 style={{ fontSize: '1.12rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                Kontrol Buka Pintu Manual (Hikvision DS-K1T342MFX)
-              </h2>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f0fdf4', color: '#166534', padding: '3px 8px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
-                ISAPI IOT ACTIVE
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.12rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                  Kontrol Buka Pintu Manual (Multi-Brand Access Door)
+                </h2>
+                <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0.25rem 0 0' }}>
+                  Mendukung perangkat <strong>Hikvision (ISAPI)</strong>, <strong>Dahua (CGI)</strong>, <strong>ZKTeco</strong>, <strong>ESP32 Relay</strong>, dan <strong>brand umum lainnya</strong>.
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f0fdf4', color: '#166534', padding: '4px 10px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
+                  {iotDevices.length} DEVICE TERDAFTAR
+                </span>
+                <button
+                  type="button"
+                  onClick={openAddDeviceModal}
+                  style={{
+                    padding: '0.52rem 0.95rem',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: '#0f172a',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem'
+                  }}
+                >
+                  <Plus size={15} /> Tambah Device Access Door
+                </button>
+              </div>
             </div>
-            <p style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '1.25rem' }}>
-              Digunakan oleh petugas kasir/resepsionis untuk membuka pintu lapangan secara jarak jauh melalui protokol ISAPI.
-            </p>
 
             {doorStatusMsg && (
               <div style={{
@@ -1082,58 +1252,384 @@ export default function AdminDashboard() {
                 color: '#166534',
                 fontSize: '0.84rem',
                 fontWeight: 600,
-                marginBottom: '1.25rem'
+                marginTop: '1rem',
+                marginBottom: '1rem'
               }}>
                 {doorStatusMsg}
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-              {courts.map(c => (
-                <div
-                  key={c.id}
-                  style={{
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '12px',
-                    padding: '1.15rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '0.85rem'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontFamily: 'monospace', color: '#0f766e', fontWeight: 700 }}>
-                      {c.iot_device_id}
-                    </div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', marginTop: '0.2rem' }}>
-                      {c.name}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleRemoteOpenDoor(c.iot_device_id, c.name)}
-                    style={{
-                      padding: '0.6rem',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: '#0f766e',
-                      color: '#ffffff',
-                      fontWeight: 600,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '0.4rem'
-                    }}
-                  >
-                    <DoorOpen size={16} /> Buka Pintu Sekarang (ISAPI)
-                  </button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(285px, 1fr))', gap: '1rem', marginTop: '1.15rem' }}>
+              {iotDevices.length === 0 ? (
+                <div style={{
+                  gridColumn: '1 / -1',
+                  textAlign: 'center',
+                  padding: '2rem',
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: '12px',
+                  color: '#64748b',
+                  fontSize: '0.86rem'
+                }}>
+                  Belum ada perangkat access door terdaftar. Klik <strong>"+ Tambah Device Access Door"</strong> untuk menambahkan perangkat Hikvision, Dahua, atau brand lainnya.
                 </div>
-              ))}
+              ) : (
+                iotDevices.map(dev => {
+                  const badge = getBrandBadge(dev.device_type);
+                  const linkedCourt = courts.find(c => Number(c.id) === Number(dev.court_id));
+                  return (
+                    <div
+                      key={dev.id}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '12px',
+                        padding: '1.15rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: '0.85rem',
+                        background: '#ffffff'
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                          <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', color: '#0f766e', fontWeight: 700 }}>
+                            {dev.id}
+                          </span>
+                          <span style={{
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: '6px',
+                            background: badge.bg,
+                            color: badge.color,
+                            border: `1px solid ${badge.border}`
+                          }}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#0f172a', marginTop: '0.35rem' }}>
+                          {dev.name}
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
+                          {dev.model || 'Access Terminal'} • {dev.ip_address || 'LAN'}:{dev.isapi_port || 80} • Pintu #{dev.door_no || 1}
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: '#475569', marginTop: '0.2rem' }}>
+                          📍 {linkedCourt ? linkedCourt.name : (dev.location || 'Pintu Utama')}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '0.45rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoteOpenDoor(dev.id, dev.name)}
+                          style={{
+                            flex: 1,
+                            padding: '0.6rem',
+                            borderRadius: '8px',
+                            border: 'none',
+                            background: '#0f766e',
+                            color: '#ffffff',
+                            fontWeight: 600,
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.4rem'
+                          }}
+                        >
+                          <DoorOpen size={16} /> Buka Pintu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditDeviceModal(dev)}
+                          title="Edit Perangkat"
+                          style={{
+                            padding: '0.6rem 0.65rem',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            background: '#f8fafc',
+                            color: '#334155',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Edit3 size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDevice(dev)}
+                          title="Hapus Perangkat"
+                          style={{
+                            padding: '0.6rem 0.65rem',
+                            borderRadius: '8px',
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#dc2626',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
       </main>
+
+      {/* MODAL: TAMBAH / EDIT DEVICE ACCESS DOOR */}
+      {deviceModalOpen && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15, 23, 42, 0.55)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 120,
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            maxWidth: '560px',
+            width: '100%',
+            maxHeight: '92vh',
+            overflowY: 'auto',
+            padding: '1.5rem',
+            boxShadow: '0 24px 48px rgba(15, 23, 42, 0.35)',
+            color: '#0f172a'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+                  {editingDevice ? 'Edit Device Access Door' : 'Tambah Device Access Door'}
+                </h3>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.76rem', color: '#64748b' }}>
+                  Support Hikvision (ISAPI), Dahua (CGI), ZKTeco, ESP32 Relay, dan brand umum lainnya.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeviceModalOpen(false)}
+                style={{
+                  background: '#f1f5f9',
+                  border: 'none',
+                  borderRadius: '8px',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#475569'
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDevice} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>BRAND / PROTOKOL *</label>
+                  <select
+                    value={deviceForm.device_type}
+                    onChange={(e) => handleBrandChange(e.target.value)}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+                  >
+                    {DOOR_BRAND_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>MODEL PERANGKAT</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: DS-K1T342MFX / ASI1212D"
+                    value={deviceForm.model}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, model: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>NAMA PERANGKAT *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Pintu Utama Lapangan 1"
+                    value={deviceForm.name}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, name: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>ID PERANGKAT (OPSIONAL)</label>
+                  <input
+                    type="text"
+                    disabled={Boolean(editingDevice)}
+                    placeholder="Otomatis jika dikosongkan"
+                    value={deviceForm.id}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, id: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', background: editingDevice ? '#f1f5f9' : '#fff' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>LAPANGAN TERHUBUNG</label>
+                  <select
+                    value={deviceForm.court_id}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, court_id: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+                  >
+                    <option value="">Semua Lapangan / Pintu Utama</option>
+                    {courts.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>LOKASI PINTU</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: Pintu Masuk Utama"
+                    value={deviceForm.location}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, location: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>IP ADDRESS / HOST *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: 192.168.1.101"
+                    value={deviceForm.ip_address}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, ip_address: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>PORT</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="65535"
+                    value={deviceForm.isapi_port}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, isapi_port: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>DOOR / CH</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="16"
+                    value={deviceForm.door_no}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, door_no: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>USERNAME</label>
+                  <input
+                    type="text"
+                    placeholder="admin"
+                    value={deviceForm.isapi_username}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, isapi_username: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>PASSWORD / API KEY</label>
+                  <input
+                    type="password"
+                    placeholder={editingDevice ? '(Kosongkan jika tetap)' : 'Password device'}
+                    value={deviceForm.api_key}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, api_key: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>DURASI RELAY (ms)</label>
+                  <input
+                    type="number"
+                    min="1000"
+                    max="30000"
+                    step="500"
+                    value={deviceForm.relay_duration_ms}
+                    onChange={(e) => setDeviceForm(prev => ({ ...prev, relay_duration_ms: e.target.value }))}
+                    style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                <button
+                  type="button"
+                  onClick={() => setDeviceModalOpen(false)}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    fontWeight: 600,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDevice}
+                  style={{
+                    padding: '0.6rem 1.2rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#0f766e',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {savingDevice ? 'Menyimpan...' : (editingDevice ? 'Simpan Perubahan' : 'Tambahkan Device')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

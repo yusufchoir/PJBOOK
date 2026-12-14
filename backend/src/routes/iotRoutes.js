@@ -26,8 +26,11 @@ router.post('/hikvision/sync-ticket', authenticate, requireRole(ROLES.ADMIN, ROL
 // 5. Heartbeat ping dari terminal (wajib device_key atau staff auth)
 router.post('/heartbeat', optionalAuthenticate, iotController.heartbeat);
 
-// 6. Daftar terminal Hikvision DS-K1T342MFX terdaftar (Admin & Super Admin)
+// 6. CRUD terminal Access Door (Hikvision, Dahua, ZKTeco, ESP32, Brand Lainnya) - Admin & Super Admin
 router.get('/devices', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.getDevices);
+router.post('/devices', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.createDevice);
+router.put('/devices/:id', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.updateDevice);
+router.delete('/devices/:id', authenticate, requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN), iotController.deleteDevice);
 
 // 7. Live audit logs (Super Admin only untuk live gate monitoring)
 router.get('/logs', authenticate, requireRole(ROLES.SUPER_ADMIN), iotController.getLogs);

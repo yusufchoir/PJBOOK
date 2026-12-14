@@ -222,6 +222,32 @@ export const api = {
     return res.json();
   },
 
+  async createIoTDevice(data) {
+    const res = await fetch(`${API_BASE}/iot/devices`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async updateIoTDevice(id, data) {
+    const res = await fetch(`${API_BASE}/iot/devices/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async deleteIoTDevice(id) {
+    const res = await fetch(`${API_BASE}/iot/devices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // REPORTS (SUPER ADMIN)
   async getDashboardStats() {
     const res = await fetch(`${API_BASE}/reports/dashboard-stats`, {

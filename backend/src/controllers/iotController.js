@@ -129,8 +129,9 @@ class IoTController {
 
       res.json({
         success: true,
-        message: `Perintah ISAPI Remote Door '${command}' berhasil dikirim ke ${device.name} (${device.ip_address}).`,
+        message: `Perintah Remote Door '${command}' berhasil dikirim ke ${device.name} (${device.device_type || 'HIKVISION'} - ${device.ip_address || 'LAN'}).`,
         device_id: device.id,
+        device_type: device.device_type || 'HIKVISION_DS-K1T342MFX',
         model: device.model || 'DS-K1T342MFX',
         open_duration_ms: device.relay_duration_ms || 5000,
         isapi_response: isapiRes
@@ -181,13 +182,113 @@ class IoTController {
   }
 
   /**
-   * Ambil Daftar Perangkat Mesin IoT Hikvision DS-K1T342MFX (tanpa ekspos api_key)
+   * Ambil Daftar Perangkat Mesin IoT Access Door (tanpa ekspos api_key)
    */
   async getDevices(req, res, next) {
     try {
       const devices = await db.iotDevices.findAll();
       const safeDevices = devices.map(({ api_key, ...safe }) => safe);
       res.json({ success: true, count: safeDevices.length, data: safeDevices });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Tambah Perangkat Access Door Baru (Hikvision, Dahua, ZKTeco, ESP32, Generic HTTP)
+   */
+  async createDevice(req, res, next) {
+    try {
+      const {
+        id,
+        name,
+        location,
+        court_id,
+        device_type = 'HIKVISION',
+        model,
+        ip_address,
+        isapi_port = 80,
+        isapi_username = 'admin',
+        api_key,
+        door_no = 1,
+        relay_duration_ms = 5000
+      } = req.body;
+
+      if (!name || !ip_address) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nama perangkat dan IP Address / Host wajib diisi.'
+        });
+      }
+
+      if (id) {
+        const existing = await db.iotDevices.findById(String(id).trim().toUpperCase());
+        if (existing) {
+          return res.status(409).json({
+            success: false,
+            message: `ID perangkat '${id}' sudah terdaftar.`
+          });
+        }
+      }
+
+      const created = await db.iotDevices.create({
+        id,
+        name,
+        location,
+        court_id,
+        device_type,
+        model,
+        ip_address,
+        isapi_port,
+        isapi_username,
+        api_key,
+        door_no,
+        relay_duration_ms
+      });
+
+      const { api_key: _hidden, ...safeDevice } = created || {};
+      res.status(201).json({
+        success: true,
+        message: `Perangkat access door '${safeDevice.name}' berhasil ditambahkan.`,
+        data: safeDevice
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Perbarui Perangkat Access Door
+   */
+  async updateDevice(req, res, next) {
+    try {
+      const { id } = req.params;
+      const updated = await db.iotDevices.update(id, req.body);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Perangkat access door tidak ditemukan.' });
+      }
+      const { api_key: _hidden, ...safeDevice } = updated;
+      res.json({
+        success: true,
+        message: `Perangkat '${safeDevice.name}' berhasil diperbarui.`,
+        data: safeDevice
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Hapus Perangkat Access Door
+   */
+  async deleteDevice(req, res, next) {
+    try {
+      const { id } = req.params;
+      const deleted = await db.iotDevices.delete(id);
+      if (!deleted) {
+        return res.status(404).json({ success: false, message: 'Perangkat access door tidak ditemukan.' });
+      }
+      res.json({ success: true, message: `Perangkat '${id}' berhasil dihapus.` });
     } catch (err) {
       next(err);
     }

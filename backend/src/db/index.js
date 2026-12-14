@@ -439,6 +439,117 @@ const db = {
         }
       }
       return dev;
+    },
+
+    async create(data) {
+      const brandPrefix = String(data.device_type || 'DOOR')
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 6)
+        .toUpperCase() || 'DOOR';
+      const id = (data.id && String(data.id).trim())
+        ? String(data.id).trim().toUpperCase()
+        : `IOT-${brandPrefix}-${Date.now().toString().slice(-4)}`;
+
+      const record = {
+        id,
+        name: String(data.name || '').trim(),
+        location: String(data.location || 'Pintu Masuk Utama').trim(),
+        court_id: data.court_id ? Number(data.court_id) : null,
+        device_type: String(data.device_type || 'HIKVISION').trim().toUpperCase(),
+        model: String(data.model || 'Standard Access Terminal').trim(),
+        api_key: String(data.api_key || `patra_dev_${Date.now().toString(36)}`),
+        isapi_username: String(data.isapi_username || 'admin').trim(),
+        isapi_port: Number(data.isapi_port) || 80,
+        door_no: Number(data.door_no) || 1,
+        relay_pin: Number(data.relay_pin) || 1,
+        relay_active_low: data.relay_active_low !== undefined ? Boolean(data.relay_active_low) : true,
+        relay_duration_ms: Number(data.relay_duration_ms) || 5000,
+        status: data.status || 'ONLINE',
+        firmware_version: data.firmware_version || '1.0.0',
+        ip_address: String(data.ip_address || '').trim() || null
+      };
+
+      if (isMysqlConnected) {
+        await mysqlPool.query(
+          `INSERT INTO iot_devices
+           (id, name, location, court_id, device_type, model, api_key, isapi_username, isapi_port, door_no, relay_pin, relay_active_low, relay_duration_ms, status, last_heartbeat, firmware_version, ip_address)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)`,
+          [
+            record.id, record.name, record.location, record.court_id, record.device_type,
+            record.model, record.api_key, record.isapi_username, record.isapi_port,
+            record.door_no, record.relay_pin, record.relay_active_low ? 1 : 0,
+            record.relay_duration_ms, record.status, record.firmware_version, record.ip_address
+          ]
+        );
+        const [rows] = await mysqlPool.query('SELECT * FROM iot_devices WHERE id = ?', [record.id]);
+        return rows[0];
+      }
+
+      const memDevice = {
+        ...record,
+        last_heartbeat: new Date().toISOString(),
+        created_at: new Date().toISOString()
+      };
+      store.iotDevices.push(memDevice);
+      return memDevice;
+    },
+
+    async update(id, data) {
+      const allowed = [
+        'name', 'location', 'court_id', 'device_type', 'model', 'api_key',
+        'isapi_username', 'isapi_port', 'door_no', 'relay_pin', 'relay_active_low',
+        'relay_duration_ms', 'status', 'firmware_version', 'ip_address'
+      ];
+      const cleanData = {};
+      for (const k of allowed) {
+        if (data[k] !== undefined) {
+          if (k === 'api_key' && !String(data[k]).trim()) continue;
+          if (['isapi_port', 'door_no', 'relay_pin', 'relay_duration_ms'].includes(k)) {
+            cleanData[k] = Number(data[k]);
+          } else if (k === 'court_id') {
+            cleanData[k] = data[k] ? Number(data[k]) : null;
+          } else if (k === 'device_type') {
+            cleanData[k] = String(data[k]).trim().toUpperCase();
+          } else if (k === 'relay_active_low') {
+            cleanData[k] = isMysqlConnected ? (data[k] ? 1 : 0) : Boolean(data[k]);
+          } else {
+            cleanData[k] = data[k];
+          }
+        }
+      }
+
+      if (isMysqlConnected) {
+        const fields = [];
+        const values = [];
+        for (const [k, v] of Object.entries(cleanData)) {
+          fields.push(`\`${k}\` = ?`);
+          values.push(v);
+        }
+        if (fields.length > 0) {
+          values.push(id);
+          await mysqlPool.query(`UPDATE iot_devices SET ${fields.join(', ')} WHERE id = ?`, values);
+        }
+        const [rows] = await mysqlPool.query('SELECT * FROM iot_devices WHERE id = ?', [id]);
+        return rows[0] || null;
+      }
+
+      const target = store.iotDevices.find(d => d.id === id);
+      if (!target) return null;
+      Object.assign(target, cleanData, { updated_at: new Date().toISOString() });
+      return target;
+    },
+
+    async delete(id) {
+      if (isMysqlConnected) {
+        const [res] = await mysqlPool.query('DELETE FROM iot_devices WHERE id = ?', [id]);
+        return res.affectedRows > 0;
+      }
+      const idx = store.iotDevices.findIndex(d => d.id === id);
+      if (idx !== -1) {
+        store.iotDevices.splice(idx, 1);
+        return true;
+      }
+      return false;
     }
   },
 
