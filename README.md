@@ -59,7 +59,7 @@ PATRABOOKING/
 │   ├── Hikvision_DS_K1T342MFX_ISAPI.js
 │   └── IOT_INTEGRATION_GUIDE.md
 ├── Dockerfile                # Multi-stage build Frontend + Backend (Port 5050)
-├── docker-compose.yml        # Deploy siap pakai untuk Coolify (App + MySQL 8.0)
+├── docker-compose.yaml       # Deploy siap pakai untuk Coolify (App + MySQL 8.0)
 ├── .env.example              # Template variabel environment Docker Compose / Coolify
 └── API_SPECIFICATION.md      # Dokumentasi Lengkap Endpoint API
 ```
@@ -99,7 +99,7 @@ npm test
 
 ## 🐳 Deploy ke Coolify (Docker Compose)
 
-Project telah dilengkapi [Dockerfile](Dockerfile) dan [docker-compose.yml](docker-compose.yml):
+Project telah dilengkapi [Dockerfile](Dockerfile) dan [docker-compose.yaml](docker-compose.yaml):
 1. Buat resource **Docker Compose** baru di Coolify dari repository ini.
 2. Isi Environment Variables berdasarkan [`.env.example`](.env.example):
    - Wajib: `JWT_SECRET` (acak min. 32 karakter, mis. `openssl rand -hex 32`) dan `DB_PASSWORD`.
