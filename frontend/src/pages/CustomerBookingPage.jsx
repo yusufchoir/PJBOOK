@@ -56,31 +56,40 @@ export default function CustomerBookingPage({
     load();
   }, [selectedCategory]);
 
-  // Load Slots whenever selected court or date changes
+  // Load Slots whenever selected court or date changes + live sync every 4 seconds with Super Admin
   useEffect(() => {
-    async function loadCourtSlots() {
-      if (!selectedCourt) return;
-      setLoadingSlots(true);
+    if (!selectedCourt) return;
+    let active = true;
+
+    async function loadCourtSlots(showLoader = false) {
+      if (showLoader) setLoadingSlots(true);
       try {
         const res = await api.getCourtSlots(selectedCourt.id, bookingDate);
-        if (res.success) {
+        if (active && res.success) {
           setSlots(res.slots);
-          // Set first available slot at or after current hour if current startTime is booked
-          const currentSlot = res.slots.find(s => s.time === startTime);
-          if (!currentSlot || !currentSlot.is_available) {
-            const currentHourStr = `${String(Math.max(7, new Date().getHours())).padStart(2, '0')}:00`;
-            const upcomingAvail = res.slots.find(s => s.is_available && s.time >= currentHourStr);
-            const firstAvail = upcomingAvail || res.slots.find(s => s.is_available);
-            if (firstAvail) setStartTime(firstAvail.time);
+          if (showLoader) {
+            const currentSlot = res.slots.find(s => s.time === startTime);
+            if (!currentSlot || !currentSlot.is_available) {
+              const currentHourStr = `${String(new Date().getHours()).padStart(2, '0')}:00`;
+              const upcomingAvail = res.slots.find(s => s.is_available && s.time >= currentHourStr);
+              const firstAvail = upcomingAvail || res.slots.find(s => s.is_available);
+              if (firstAvail) setStartTime(firstAvail.time);
+            }
           }
         }
       } catch (e) {
         console.error('[Load Slots Failed]', e);
       } finally {
-        setLoadingSlots(false);
+        if (active && showLoader) setLoadingSlots(false);
       }
     }
-    loadCourtSlots();
+
+    loadCourtSlots(true);
+    const timer = setInterval(() => loadCourtSlots(false), 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [selectedCourt, bookingDate]);
 
   // Helper cek apakah slot jam mencukupi untuk durasi yang dipilih

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { api } from '../../services/api';
 
 export default function WalkInBookingTab({
   courts,
@@ -7,6 +8,41 @@ export default function WalkInBookingTab({
   walkInSuccessTicket,
   handleWalkInSubmit
 }) {
+  const [slots, setSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  useEffect(() => {
+    if (!walkInForm.court_id || !walkInForm.booking_date) return;
+    let active = true;
+    const fetchSlots = async (showLoader = false) => {
+      if (showLoader) setLoadingSlots(true);
+      try {
+        const res = await api.getCourtSlots(walkInForm.court_id, walkInForm.booking_date);
+        if (active && res?.success && Array.isArray(res.slots)) {
+          setSlots(res.slots);
+        }
+      } catch (_) {}
+      if (active && showLoader) setLoadingSlots(false);
+    };
+    fetchSlots(true);
+    const timer = setInterval(() => fetchSlots(false), 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [walkInForm.court_id, walkInForm.booking_date]);
+
+  const isSlotValidForDuration = (slotTime, duration) => {
+    if (!slots || slots.length === 0) return true;
+    const startIdx = slots.findIndex(s => s.time === slotTime);
+    if (startIdx === -1) return false;
+    for (let i = 0; i < duration; i++) {
+      const nextSlot = slots[startIdx + i];
+      if (!nextSlot || !nextSlot.is_available) return false;
+    }
+    return true;
+  };
+
   return (
 <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1.1fr)', gap: '1.35rem' }}>
   <div style={{
@@ -88,7 +124,7 @@ export default function WalkInBookingTab({
         </select>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
         <div>
           <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>TANGGAL *</label>
           <input
@@ -110,27 +146,7 @@ export default function WalkInBookingTab({
         </div>
 
         <div>
-          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>JAM MULAI *</label>
-          <input
-            type="time"
-            required
-            style={{
-              width: '100%',
-              marginTop: '0.3rem',
-              padding: '0.6rem',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              background: '#f8fafc',
-              color: '#0f172a',
-              fontSize: '0.82rem'
-            }}
-            value={walkInForm.start_time}
-            onChange={(e) => setWalkInForm(prev => ({ ...prev, start_time: e.target.value }))}
-          />
-        </div>
-
-        <div>
-          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>DURASI *</label>
+          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>DURASI (MAX 12 JAM) *</label>
           <select
             style={{
               width: '100%',
@@ -145,11 +161,58 @@ export default function WalkInBookingTab({
             value={walkInForm.duration_hours}
             onChange={(e) => setWalkInForm(prev => ({ ...prev, duration_hours: Number(e.target.value) }))}
           >
-            <option value={1}>1 Jam</option>
-            <option value={2}>2 Jam</option>
-            <option value={3}>3 Jam</option>
+            {Array.from({ length: 12 }, (_, idx) => idx + 1).map(h => (
+              <option key={h} value={h}>{h} Jam</option>
+            ))}
           </select>
         </div>
+      </div>
+
+      <div>
+        <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>
+          PILIH JAM MULAI SESI (24 JAM — SINKRON REAL-TIME DENGAN PELANGGAN) *
+        </label>
+        {loadingSlots ? (
+          <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.4rem' }}>Memuat slot tersedia...</div>
+        ) : (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(66px, 1fr))',
+            gap: '0.4rem',
+            marginTop: '0.4rem',
+            maxHeight: '170px',
+            overflowY: 'auto',
+            padding: '0.2rem'
+          }}>
+            {slots.map(s => {
+              const isSelected = String(walkInForm.start_time || '').slice(0, 5) === s.time;
+              const isSlotValid = s.is_available && isSlotValidForDuration(s.time, Number(walkInForm.duration_hours || 1));
+              return (
+                <button
+                  key={s.time}
+                  type="button"
+                  disabled={!isSlotValid}
+                  onClick={() => setWalkInForm(prev => ({ ...prev, start_time: s.time }))}
+                  title={!s.is_available ? 'Sudah dibooking' : !isSlotValid ? 'Durasi melebihi slot kosong berikutnya' : 'Tersedia'}
+                  style={{
+                    padding: '0.45rem 0.25rem',
+                    borderRadius: '7px',
+                    border: `1px solid ${isSelected ? '#0f2942' : '#cbd5e1'}`,
+                    background: isSelected ? '#0f2942' : !isSlotValid ? '#e2e8f0' : '#f8fafc',
+                    color: isSelected ? '#ffffff' : !isSlotValid ? '#94a3b8' : '#0f172a',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: isSlotValid ? 'pointer' : 'not-allowed',
+                    textDecoration: !isSlotValid ? 'line-through' : 'none',
+                    opacity: isSlotValid ? 1 : 0.6
+                  }}
+                >
+                  {s.time}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <button

@@ -179,7 +179,8 @@ export default function SuperAdminDashboard() {
     year: 'numeric'
   });
 
-  const timelineHours = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
+  // 24 jam penuh (00:00 - 23:00) agar 100% sinkron dengan Portal Customer
+  const timelineHours = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
   const getBookingAtHour = (courtId, hourStr) => {
     const h = parseInt(String(hourStr || '0').split(':')[0], 10);
@@ -188,8 +189,12 @@ export default function SuperAdminDashboard() {
       if (!b || Number(b.court_id) !== Number(courtId)) return false;
       if (b.status === 'CANCELLED' || b.status === 'EXPIRED') return false;
       const startH = parseInt(String(b.start_time || '0').split(':')[0], 10);
-      const endH = parseInt(String(b.end_time || '0').split(':')[0], 10);
-      return h >= startH && h < endH;
+      const rawEndH = parseInt(String(b.end_time || '0').split(':')[0], 10);
+      const endH = rawEndH === 0 ? 24 : rawEndH;
+      if (endH > startH) {
+        return h >= startH && h < endH;
+      }
+      return h >= startH || h < rawEndH;
     });
   };
 
