@@ -136,6 +136,8 @@ class BookingController {
             payment_provider: payment.payment_provider || 'SIMULATION',
             duitku_env: payment.duitku_env || null,
             duitku_reference: payment.duitku_reference || null,
+            xendit_env: payment.xendit_env || null,
+            xendit_invoice_id: payment.xendit_invoice_id || null,
             payment_url: payment.payment_url || null,
             qris_qr_url: payment.qris_qr_url,
             is_dynamic_qris: Boolean(payment.is_dynamic_qris),
