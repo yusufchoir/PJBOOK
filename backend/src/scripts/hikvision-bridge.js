@@ -1,16 +1,21 @@
 /**
  * =============================================================================
- * PATRABOOKING LOCAL HIKVISION SYNC BRIDGE
+ * PATRABOOKING LOCAL MULTI-DOOR HIKVISION SYNC BRIDGE
  * =============================================================================
- * Menghubungkan server Cloud (mis. https://meetpod.moorartap.sbs) ke mesin
- * fisik Hikvision DS-K1T342MFX di jaringan LAN lokal (mis. 10.2.11.20)
- * tanpa memerlukan IP publik atau port forwarding pada router kantor.
+ * Menghubungkan server Cloud (https://meetpod.moorartap.sbs) ke 1 atau BANYAK
+ * mesin fisik Hikvision DS-K1T342MFX di jaringan LAN lokal secara DINAMIS
+ * tanpa perlu deploy ulang Cloud maupun restart bridge!
  *
- * Cara kerja:
- * 1. Setiap 8 detik mengambil daftar booking CONFIRMED & member AKTIF dari Cloud.
- * 2. Tiket aktif (belum expired) otomatis dikirim ke mesin Hikvision (QR + PIN).
- * 3. Tiket yang sudah lewat masa aktif atau dihapus di Cloud otomatis dihapus
- *    dari mesin Hikvision (tidak menyentuh data karyawan permanen mesin).
+ * Cara kerja otomatis (setiap 8 detik):
+ * 1. Mengambil daftar perangkat pintu (GET /api/iot/devices) & ruangan (GET /api/courts)
+ *    langsung dari https://meetpod.moorartap.sbs/superadmin.
+ * 2. Setiap booking CONFIRMED otomatis dikirim (QR + PIN) ke IP mesin Hikvision
+ *    yang sesuai dengan Meeting Room-nya (atau semua pintu jika diaktifkan).
+ * 3. Setiap kali Admin menambah/mengubah IP pintu di menu Pengaturan -> Perangkat IoT
+ *    pada https://meetpod.moorartap.sbs/superadmin, bridge langsung mengenali IP baru
+ *    tersebut secara otomatis tanpa deploy ulang.
+ * 4. Booking/Member yang sudah expired atau dihapus di Cloud otomatis dibersihkan
+ *    dari mesin Hikvision asalnya.
  */
 
 const fs = require('fs');
@@ -22,15 +27,20 @@ const CLOUD_URL = (process.env.CLOUD_API_URL || 'https://meetpod.moorartap.sbs')
 const CLOUD_EMAIL = process.env.CLOUD_ADMIN_EMAIL || 'superadmin@patrabooking.com';
 const CLOUD_PASSWORD = process.env.CLOUD_ADMIN_PASSWORD || 'admin123';
 const POLL_MS = Math.max(3000, Number(process.env.BRIDGE_POLL_MS || 8000));
+const DEFAULT_HIK_USER = process.env.HIKVISION_USER || 'admin';
+const DEFAULT_HIK_PASS = process.env.HIKVISION_PASSWORD || 'Ind0nesia123';
 const STATE_FILE = path.join(__dirname, '../../.bridge-state.json');
 
-const DEVICE = {
-  id: 'IOT-GATE-PADL-01',
-  ip_address: process.env.HIKVISION_IP || '10.2.11.20',
-  isapi_port: Number(process.env.HIKVISION_PORT || 80),
-  isapi_username: process.env.HIKVISION_USER || 'admin',
-  api_key: process.env.HIKVISION_PASSWORD || ''
-};
+// Opsional: password berbeda per IP di .env, mis: HIKVISION_PASSWORDS_JSON={"10.2.11.20":"Pass1","10.2.11.21":"Pass2"}
+function getPasswordForIp(ip) {
+  try {
+    if (process.env.HIKVISION_PASSWORDS_JSON) {
+      const map = JSON.parse(process.env.HIKVISION_PASSWORDS_JSON);
+      if (map && map[ip]) return map[ip];
+    }
+  } catch (_) {}
+  return DEFAULT_HIK_PASS;
+}
 
 let authToken = null;
 
@@ -104,8 +114,40 @@ async function cloudGet(endpoint) {
   return data;
 }
 
+function normalizeDevice(raw) {
+  const ip = String(raw.ip_address || '').trim();
+  return {
+    id: raw.id || `DOOR-${ip}`,
+    name: raw.name || ip,
+    court_id: raw.court_id ? Number(raw.court_id) : null,
+    ip_address: ip,
+    isapi_port: Number(raw.isapi_port || 80),
+    isapi_username: raw.isapi_username || DEFAULT_HIK_USER,
+    api_key: raw.api_key || getPasswordForIp(ip)
+  };
+}
+
+/**
+ * Tentukan target mesin Hikvision untuk sebuah booking berdasarkan:
+ * 1) court.iot_device_id -> device.id
+ * 2) device.court_id === booking.court_id
+ * 3) Fallback ke pintu pertama di daftar perangkat
+ */
+function resolveTargetDevice(booking, courts, devices) {
+  if (!devices.length) return null;
+  const court = courts.find(c => Number(c.id) === Number(booking.court_id));
+  if (court && court.iot_device_id) {
+    const byId = devices.find(d => d.id === court.iot_device_id);
+    if (byId) return byId;
+  }
+  const byCourt = devices.find(d => d.court_id && Number(d.court_id) === Number(booking.court_id));
+  if (byCourt) return byCourt;
+  return devices[0];
+}
+
 const state = loadState();
 let isRunningCycle = false;
+let lastDeviceSummary = '';
 
 async function syncOnce() {
   if (isRunningCycle) return;
@@ -116,21 +158,45 @@ async function syncOnce() {
     const todayStr = getTodayStr();
     let stateChanged = false;
 
-    // 1. Ambil seluruh booking dari Cloud
-    const bookingsRes = await cloudGet('/api/bookings');
+    // 1. Ambil daftar perangkat pintu & ruangan terbaru langsung dari Cloud SuperAdmin
+    const [devRes, courtRes, bookingsRes] = await Promise.all([
+      cloudGet('/api/iot/devices'),
+      cloudGet('/api/courts'),
+      cloudGet('/api/bookings')
+    ]);
+
+    const devices = (Array.isArray(devRes.data) ? devRes.data : [])
+      .filter(d => d && d.ip_address)
+      .map(normalizeDevice);
+
+    const courts = Array.isArray(courtRes.data) ? courtRes.data : [];
     const allBookings = Array.isArray(bookingsRes.data) ? bookingsRes.data : [];
-    const activeBookingIds = new Set();
+
+    const summary = devices.map(d => `${d.id}@${d.ip_address}:${d.isapi_port}`).join(', ');
+    if (summary !== lastDeviceSummary) {
+      lastDeviceSummary = summary;
+      console.log(`[Bridge] 🚪 Daftar pintu aktif dari Cloud (${devices.length}): ${summary || '(kosong)'}`);
+    }
+
+    if (devices.length === 0) {
+      return;
+    }
+
+    // 2. Sinkronisasi Booking CONFIRMED ke pintu yang sesuai
+    const activeBookingKeys = new Set();
 
     for (const b of allBookings) {
       if (b.status !== 'CONFIRMED') continue;
-      // Hanya cek booking hari ini atau masa depan (atau yang masih ada di state)
-      if (b.booking_date < todayStr && !state.bookings[b.id]) continue;
+      if (b.booking_date < todayStr) continue;
+
+      const targetDevice = resolveTargetDevice(b, courts, devices);
+      if (!targetDevice) continue;
 
       let detail;
       try {
         const dRes = await cloudGet(`/api/bookings/${encodeURIComponent(b.id)}`);
         detail = dRes.data;
-      } catch (err) {
+      } catch (_) {
         continue;
       }
 
@@ -138,21 +204,22 @@ async function syncOnce() {
       if (!ticket || !ticket.pin_code || !ticket.qr_token) continue;
 
       const validUntil = String(ticket.valid_until || '').replace('T', ' ').slice(0, 19);
-      const isExpired = validUntil && validUntil < nowLocal;
+      if (validUntil && validUntil < nowLocal) continue;
 
-      if (isExpired) {
-        continue;
-      }
+      const stateKey = `${b.id}@${targetDevice.ip_address}`;
+      activeBookingKeys.add(stateKey);
 
-      activeBookingIds.add(b.id);
-      const sig = `${ticket.pin_code}|${ticket.qr_token}|${ticket.valid_from}|${ticket.valid_until}`;
-      if (state.bookings[b.id]?.sig === sig) {
-        continue; // Sudah tersinkron
-      }
+      const sig = `${targetDevice.ip_address}|${ticket.pin_code}|${ticket.qr_token}|${ticket.valid_from}|${ticket.valid_until}`;
+      if (state.bookings[stateKey]?.sig === sig) continue;
 
-      const prov = await hikvisionService.provisionTicketToTerminal(DEVICE, detail, ticket);
+      const prov = await hikvisionService.provisionTicketToTerminal(targetDevice, detail, ticket);
       if (prov && prov.synced) {
-        state.bookings[b.id] = {
+        state.bookings[stateKey] = {
+          booking_id: b.id,
+          device_id: targetDevice.id,
+          ip_address: targetDevice.ip_address,
+          isapi_port: targetDevice.isapi_port,
+          isapi_username: targetDevice.isapi_username,
           employeeNo: prov.employeeNo,
           customer_name: detail.customer_name,
           pin_code: ticket.pin_code,
@@ -163,67 +230,84 @@ async function syncOnce() {
         };
         stateChanged = true;
         console.log(
-          `[Bridge] ✅ SYNCED Booking ${b.id} (${detail.customer_name}) -> PIN ${ticket.pin_code} | QR ${ticket.qr_token} ke ${DEVICE.ip_address}`
+          `[Bridge] ✅ SYNCED Booking ${b.id} (${detail.customer_name}) -> ${targetDevice.id} (${targetDevice.ip_address}) | PIN ${ticket.pin_code} | QR ${ticket.qr_token}`
         );
       } else {
-        console.warn(`[Bridge] ⚠️ Gagal sinkron booking ${b.id} ke ${DEVICE.ip_address}:`, prov?.user_sync?.error || prov?.user_sync?.statusCode);
+        console.warn(
+          `[Bridge] ⚠️ Gagal sinkron booking ${b.id} ke ${targetDevice.ip_address}:`,
+          prov?.user_sync?.error || prov?.user_sync?.statusCode
+        );
       }
     }
 
-    // 2. Auto-cleanup booking yang sudah expired / dihapus dari Cloud
-    for (const [bookingId, info] of Object.entries(state.bookings)) {
-      if (!activeBookingIds.has(bookingId)) {
-        const rm = await hikvisionService.removeEmployeeFromTerminal(DEVICE, info.employeeNo);
+    // 3. Auto-cleanup booking expired / dihapus / dipindah pintu
+    for (const [stateKey, info] of Object.entries(state.bookings)) {
+      if (!activeBookingKeys.has(stateKey)) {
+        const dev = devices.find(d => d.ip_address === info.ip_address) || normalizeDevice({
+          id: info.device_id,
+          ip_address: info.ip_address || process.env.HIKVISION_IP || '10.2.11.20',
+          isapi_port: info.isapi_port || 80,
+          isapi_username: info.isapi_username || DEFAULT_HIK_USER
+        });
+        const rm = await hikvisionService.removeEmployeeFromTerminal(dev, info.employeeNo);
         if (rm && rm.removed) {
-          console.log(`[Bridge] 🧹 REMOVED Expired/Deleted Booking ${bookingId} (PIN/Emp ${info.employeeNo}) dari ${DEVICE.ip_address}`);
-          delete state.bookings[bookingId];
+          console.log(`[Bridge] 🧹 REMOVED Booking ${info.booking_id || stateKey} (Emp ${info.employeeNo}) dari ${dev.ip_address}`);
+          delete state.bookings[stateKey];
           stateChanged = true;
         }
       }
     }
 
-    // 3. Sinkronisasi Member Bulanan AKTIF
+    // 4. Sinkronisasi Member Bulanan AKTIF ke semua pintu aktif
     try {
       const membersRes = await cloudGet('/api/members');
       const allMembers = Array.isArray(membersRes.data) ? membersRes.data : [];
-      const activeMemberIds = new Set();
+      const activeMemberKeys = new Set();
 
       for (const m of allMembers) {
-        if (m.status !== 'ACTIVE' || !m.end_date || String(m.end_date).slice(0, 10) < todayStr) {
-          continue;
-        }
-        activeMemberIds.add(String(m.id));
-        const sig = `${m.pin_code}|${m.member_code}|${m.end_date}|${m.status}`;
-        if (state.members[String(m.id)]?.sig === sig) continue;
+        if (m.status !== 'ACTIVE' || !m.end_date || String(m.end_date).slice(0, 10) < todayStr) continue;
+        for (const dev of devices) {
+          const mKey = `${m.id}@${dev.ip_address}`;
+          activeMemberKeys.add(mKey);
+          const sig = `${dev.ip_address}|${m.pin_code}|${m.member_code}|${m.end_date}|${m.status}`;
+          if (state.members[mKey]?.sig === sig) continue;
 
-        const prov = await hikvisionService.provisionMemberToTerminal(DEVICE, m);
-        if (prov && prov.synced) {
-          state.members[String(m.id)] = {
-            employeeNo: prov.employeeNo,
-            name: m.name,
-            pin_code: m.pin_code,
-            end_date: m.end_date,
-            sig,
-            synced_at: nowLocal
-          };
-          stateChanged = true;
-          console.log(`[Bridge] ✅ SYNCED Member ${m.member_code} (${m.name}) ke ${DEVICE.ip_address}`);
+          const prov = await hikvisionService.provisionMemberToTerminal(dev, m);
+          if (prov && prov.synced) {
+            state.members[mKey] = {
+              member_id: m.id,
+              ip_address: dev.ip_address,
+              isapi_port: dev.isapi_port,
+              isapi_username: dev.isapi_username,
+              employeeNo: prov.employeeNo,
+              name: m.name,
+              pin_code: m.pin_code,
+              end_date: m.end_date,
+              sig,
+              synced_at: nowLocal
+            };
+            stateChanged = true;
+            console.log(`[Bridge] ✅ SYNCED Member ${m.member_code} (${m.name}) -> ${dev.ip_address}`);
+          }
         }
       }
 
-      for (const [memberId, info] of Object.entries(state.members)) {
-        if (!activeMemberIds.has(memberId)) {
-          const rm = await hikvisionService.removeEmployeeFromTerminal(DEVICE, info.employeeNo);
+      for (const [mKey, info] of Object.entries(state.members)) {
+        if (!activeMemberKeys.has(mKey)) {
+          const dev = devices.find(d => d.ip_address === info.ip_address) || normalizeDevice({
+            ip_address: info.ip_address || process.env.HIKVISION_IP || '10.2.11.20',
+            isapi_port: info.isapi_port || 80,
+            isapi_username: info.isapi_username || DEFAULT_HIK_USER
+          });
+          const rm = await hikvisionService.removeEmployeeFromTerminal(dev, info.employeeNo);
           if (rm && rm.removed) {
-            console.log(`[Bridge] 🧹 REMOVED Expired Member #${memberId} (${info.employeeNo}) dari ${DEVICE.ip_address}`);
-            delete state.members[memberId];
+            console.log(`[Bridge] 🧹 REMOVED Expired Member ${mKey} (${info.employeeNo}) dari ${dev.ip_address}`);
+            delete state.members[mKey];
             stateChanged = true;
           }
         }
       }
-    } catch (memErr) {
-      // Abaikan jika endpoint member tidak tersedia
-    }
+    } catch (_) {}
 
     if (stateChanged) {
       saveState(state);
@@ -237,10 +321,10 @@ async function syncOnce() {
 
 async function start() {
   console.log('\n==================================================================');
-  console.log('🌉 PatraBooking Local Hikvision Sync Bridge AKTIF!');
+  console.log('🌉 PatraBooking Multi-Door Local Hikvision Sync Bridge AKTIF!');
   console.log('------------------------------------------------------------------');
   console.log(`☁️  Cloud Server   : ${CLOUD_URL}`);
-  console.log(`🚪 Mesin Hikvision : ${DEVICE.ip_address}:${DEVICE.isapi_port} (User: ${DEVICE.isapi_username})`);
+  console.log(`🚪 Mode Perangkat  : DINAMIS (Otomatis baca semua IP pintu dari SuperAdmin Cloud)`);
   console.log(`⏱️  Interval Sync  : Setiap ${POLL_MS / 1000} detik`);
   console.log('==================================================================\n');
 
