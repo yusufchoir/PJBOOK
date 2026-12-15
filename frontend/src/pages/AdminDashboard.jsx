@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 
 const DOOR_BRAND_OPTIONS = [
-  { value: 'HIKVISION', label: 'Hikvision (ISAPI)', defaultModel: 'DS-K1T342MFX', defaultPort: 80 },
+  { value: 'HIKVISION', label: 'Protokol ISAPI (Standard Access Door)', defaultModel: 'Access Terminal ISAPI', defaultPort: 80 },
   { value: 'DAHUA', label: 'Dahua (CGI HTTP Digest)', defaultModel: 'ASI1212D', defaultPort: 80 },
   { value: 'ZKTECO', label: 'ZKTeco (HTTP / REST)', defaultModel: 'SpeedFace-V5L', defaultPort: 80 },
   { value: 'ESP32_RELAY', label: 'ESP32 / WiFi Relay (HTTP)', defaultModel: 'ESP32-Relay-1CH', defaultPort: 80 },
@@ -20,7 +20,7 @@ function getBrandBadge(deviceType) {
   if (t.includes('DAHUA')) return { label: 'DAHUA', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' };
   if (t.includes('ZKTECO')) return { label: 'ZKTECO', bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' };
   if (t.includes('ESP32')) return { label: 'ESP32 / RELAY', bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' };
-  if (t.includes('HIKVISION')) return { label: 'HIKVISION', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
+  if (t.includes('HIKVISION')) return { label: 'ISAPI DOOR', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
   return { label: t || 'GENERIC HTTP', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' };
 }
 
@@ -58,7 +58,7 @@ export default function AdminDashboard() {
     location: 'Pintu Masuk Utama',
     court_id: '',
     device_type: 'HIKVISION',
-    model: 'DS-K1T342MFX',
+    model: 'Access Terminal ISAPI',
     ip_address: '',
     isapi_port: 80,
     isapi_username: 'admin',
@@ -213,7 +213,7 @@ export default function AdminDashboard() {
       location: 'Pintu Masuk Utama',
       court_id: courts[0]?.id ? String(courts[0].id) : '',
       device_type: 'HIKVISION',
-      model: 'DS-K1T342MFX',
+      model: 'Access Terminal ISAPI',
       ip_address: '',
       isapi_port: 80,
       isapi_username: 'admin',
@@ -567,7 +567,7 @@ export default function AdminDashboard() {
                 </span>
               </div>
               <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                Walk-in POS • Cetak Tiket & PIN 6-Digit • Kontrol Gerbang Hikvision
+                Walk-in POS • Cetak Tiket & PIN 6-Digit • Kontrol Pintu Otomatis
               </div>
             </div>
           </div>
@@ -593,11 +593,7 @@ export default function AdminDashboard() {
                   key={item.id}
                   onClick={() => {
                     setActiveSection(item.id);
-                    const el = document.getElementById(`section-${item.id}`);
-                    if (el) {
-                      const y = el.getBoundingClientRect().top + window.pageYOffset - 90;
-                      window.scrollTo({ top: y, behavior: 'smooth' });
-                    }
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   style={{
                     display: 'flex',
@@ -794,7 +790,7 @@ export default function AdminDashboard() {
             </div>
             <div>
               <div style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700, letterSpacing: '0.02em' }}>
-                TERMINAL PINTU HIKVISION
+                TERMINAL PINTU OTOMATIS
               </div>
               <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
                 {courts.length} Lapangan Terhubung
@@ -804,6 +800,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* SECTION 1: WALK-IN POS & STRUK TIKET */}
+        {activeSection === 'pos' && (
         <div id="section-pos" style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1.05fr) minmax(320px, 1.15fr)', gap: '1.5rem', marginBottom: '1.75rem' }}>
           <div style={{
             background: '#ffffff',
@@ -930,10 +927,10 @@ export default function AdminDashboard() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
                 <div>
                   <h2 style={{ fontSize: '1.12rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                    Struk Tiket & PIN Pintu Hikvision DS-K1T342MFX
+                    Struk Tiket & PIN Pintu Otomatis
                   </h2>
                   <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
-                    Barcode QR Code untuk scan di 1 pintu utama Hikvision
+                    Barcode QR Code untuk scan di pintu masuk ruangan
                   </div>
                 </div>
                 <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#ecfdf5', color: '#059669', padding: '3px 8px', borderRadius: '6px', border: '1px solid #a7f3d0' }}>
@@ -980,7 +977,7 @@ export default function AdminDashboard() {
                     color: '#166534',
                     lineHeight: 1.4
                   }}>
-                    ✓ <strong>Hardware Hikvision Fisik Terhubung:</strong> QR Code otomatis aktif di 1 Pintu Utama Hikvision (10.2.11.20).
+                    ✓ <strong>Perangkat Pintu Terhubung:</strong> QR Code &amp; PIN otomatis aktif di perangkat pintu ruangan.
                   </div>
                   <div style={{ width: '100%' }}>
                     <button
@@ -998,8 +995,10 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+        )}
 
         {/* SECTION 2: JADWAL HARIAN LAPANGAN */}
+        {activeSection === 'jadwal' && (
         <div id="section-jadwal" style={{
             background: '#ffffff',
             borderRadius: '16px',
@@ -1221,8 +1220,8 @@ export default function AdminDashboard() {
                               const detail = await api.getBookingById(b.id);
                               if (detail.success) {
                                 setWalkInSuccessTicket(detail.data);
-                                const posEl = document.getElementById('section-pos');
-                                if (posEl) posEl.scrollIntoView({ behavior: 'smooth' });
+                                setActiveSection('pos');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
                               }
                             }}
                             style={{ padding: '0.38rem 0.8rem', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700, color: '#0f766e' }}
@@ -1237,8 +1236,10 @@ export default function AdminDashboard() {
               </table>
             </div>
           </div>
+        )}
 
         {/* SECTION 3: KONTROL PINTU MANUAL MULTI-BRAND */}
+        {activeSection === 'kontrol-pintu' && (
         <div id="section-kontrol-pintu" style={{
             background: '#ffffff',
             borderRadius: '16px',
@@ -1252,7 +1253,7 @@ export default function AdminDashboard() {
                   Kontrol Buka Pintu Manual (Multi-Brand Access Door)
                 </h2>
                 <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0.25rem 0 0' }}>
-                  Mendukung perangkat <strong>Hikvision (ISAPI)</strong>, <strong>Dahua (CGI)</strong>, <strong>ZKTeco</strong>, <strong>ESP32 Relay</strong>, dan <strong>brand umum lainnya</strong>.
+                  Mendukung perangkat <strong>ISAPI</strong>, <strong>CGI</strong>, <strong>REST API</strong>, <strong>ESP32 Relay</strong>, dan <strong>perangkat access door lainnya</strong>.
                 </p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -1359,7 +1360,7 @@ export default function AdminDashboard() {
                   color: '#64748b',
                   fontSize: '0.86rem'
                 }}>
-                  Belum ada perangkat access door terdaftar. Klik <strong>"+ Tambah Device Access Door"</strong> untuk menambahkan perangkat Hikvision, Dahua, atau brand lainnya.
+                  Belum ada perangkat access door terdaftar. Klik <strong>"+ Tambah Device Access Door"</strong> untuk menambahkan perangkat pintu otomatis.
                 </div>
               ) : (
                 iotDevices.map(dev => {
@@ -1512,6 +1513,7 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+        )}
       </main>
 
       {/* MODAL: TAMBAH / EDIT DEVICE ACCESS DOOR */}
@@ -1543,7 +1545,7 @@ export default function AdminDashboard() {
                   {editingDevice ? 'Edit Device Access Door' : 'Tambah Device Access Door'}
                 </h3>
                 <p style={{ margin: '0.2rem 0 0', fontSize: '0.76rem', color: '#64748b' }}>
-                  Support Hikvision (ISAPI), Dahua (CGI), ZKTeco, ESP32 Relay, dan brand umum lainnya.
+                  Support protokol ISAPI, CGI, REST API, ESP32 Relay, dan Generic HTTP.
                 </p>
               </div>
               <button
@@ -1585,7 +1587,7 @@ export default function AdminDashboard() {
                   <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>MODEL PERANGKAT</label>
                   <input
                     type="text"
-                    placeholder="Contoh: DS-K1T342MFX / ASI1212D"
+                    placeholder="Contoh: Access Terminal Pro"
                     value={deviceForm.model}
                     onChange={(e) => setDeviceForm(prev => ({ ...prev, model: e.target.value }))}
                     style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}

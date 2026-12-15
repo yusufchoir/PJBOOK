@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { LogOut, BookOpen, Settings } from 'lucide-react';
+import { LogOut, BookOpen, Settings, History } from 'lucide-react';
 import ManualBookModal from './ManualBookModal';
 import CustomerSettingsModal from './CustomerSettingsModal';
 
@@ -68,8 +68,11 @@ export default function Navbar({
               {categories.map(cat => (
                 <button
                   key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`btn ${selectedCategory === cat ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    if (setActivePage) setActivePage('booking');
+                  }}
+                  className={`btn ${activePage !== 'history' && selectedCategory === cat ? 'btn-primary' : 'btn-secondary'} btn-sm`}
                   style={{
                     padding: '0.55rem 1.1rem',
                     fontSize: '0.86rem',
@@ -83,8 +86,29 @@ export default function Navbar({
           )}
         </div>
 
-        {/* Right Group: Manual Book & Customer Info */}
+        {/* Right Group: History, Manual Book, Setting & Customer Info */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setActivePage && setActivePage(activePage === 'history' ? 'booking' : 'history')}
+            title="Lihat History Transaksi Saya"
+            style={{
+              padding: '0.48rem 0.9rem',
+              borderRadius: '999px',
+              border: activePage === 'history' ? '1px solid #0f2942' : '1px solid #cbd5e1',
+              background: activePage === 'history' ? '#0f2942' : '#ffffff',
+              color: activePage === 'history' ? '#ffffff' : '#0f172a',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+          >
+            <History size={15} />
+            <span>History Transaksi</span>
+          </button>
           <button
             type="button"
             onClick={() => setManualBookOpen(true)}

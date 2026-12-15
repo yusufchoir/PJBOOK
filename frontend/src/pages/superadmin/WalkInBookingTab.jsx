@@ -200,7 +200,7 @@ export default function WalkInBookingTab({
       Buat Booking Baru (Super Admin Override)
     </h2>
     <p style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '1.25rem' }}>
-      Pemesanan langsung akan menerbitkan PIN 6 digit & QR Code untuk terminal pintu Hikvision DS-K1T342MFX.
+      Pemesanan langsung akan menerbitkan PIN 6 digit &amp; QR Code untuk terminal pintu otomatis.
     </p>
 
     <form onSubmit={handleWalkInSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>

@@ -75,6 +75,7 @@ export default function SettingsTab({
     account_number: '',
     account_holder: '',
     whatsapp_confirm: '',
+    email_confirm: '',
     instructions: '',
     qris_image_url: ''
   });
@@ -150,6 +151,7 @@ export default function SettingsTab({
             account_number: m.account_number || '',
             account_holder: m.account_holder || '',
             whatsapp_confirm: m.whatsapp_confirm || '',
+            email_confirm: m.email_confirm || '',
             instructions: m.instructions || '',
             qris_image_url: m.qris_image_url || ''
           });
@@ -873,6 +875,16 @@ export default function SettingsTab({
             style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
           />
         </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>EMAIL KONFIRMASI ADMIN</label>
+          <input
+            type="email"
+            placeholder="Contoh: admin@domain-anda.com"
+            value={manualForm.email_confirm}
+            onChange={(e) => setManualForm(prev => ({ ...prev, email_confirm: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+        </div>
       </div>
 
       <div>
@@ -992,7 +1004,7 @@ export default function SettingsTab({
     boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
   }}>
     <h2 style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: '0 0 1rem' }}>
-      Log Akses Pintu Hikvision DS-K1T342MFX
+      Log Akses Pintu Otomatis
     </h2>
     <div style={{ overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>

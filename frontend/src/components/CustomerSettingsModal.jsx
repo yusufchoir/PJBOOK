@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Settings, X, Phone, MapPin, Lock, Save, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,6 +24,17 @@ export default function CustomerSettingsModal({ open, onClose }) {
       setFeedback(null);
     }
   }, [open, user]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -77,7 +89,7 @@ export default function CustomerSettingsModal({ open, onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
       style={{
@@ -88,7 +100,7 @@ export default function CustomerSettingsModal({ open, onClose }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 200,
+        zIndex: 9999,
         padding: '1rem'
       }}
     >
@@ -365,6 +377,7 @@ export default function CustomerSettingsModal({ open, onClose }) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

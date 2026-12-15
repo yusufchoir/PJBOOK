@@ -41,7 +41,7 @@ export default function MembersTab({
           </span>
         </div>
         <p style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '0.35rem', marginBottom: 0 }}>
-          Kelola peserta yang berlangganan bulanan dengan tarif flat tidak berubah. Pembayaran member menggunakan QRIS Dinamis &amp; akses pintu via QR Code Hikvision.
+          Kelola peserta yang berlangganan bulanan dengan tarif flat tidak berubah. Pembayaran member menggunakan QRIS Dinamis &amp; akses pintu via QR Code otomatis.
         </p>
       </div>
 
@@ -136,7 +136,7 @@ export default function MembersTab({
       </div>
       <ul style={{ fontSize: '0.78rem', color: '#475569', paddingLeft: '1.1rem', margin: '0.5rem 0', lineHeight: 1.6 }}>
         <li>Akses rutin ke Meeting Room Reguler selama 30 hari</li>
-        <li>Akses pintu otomatis via QR Code di Terminal Hikvision</li>
+        <li>Akses pintu otomatis via QR Code di Terminal Pintu</li>
         <li>Pembayaran mudah menggunakan QRIS Dinamis (harga flat bulanan)</li>
       </ul>
     </div>
@@ -162,7 +162,7 @@ export default function MembersTab({
       </div>
       <ul style={{ fontSize: '0.78rem', color: '#475569', paddingLeft: '1.1rem', margin: '0.5rem 0', lineHeight: 1.6 }}>
         <li>Akses prioritas penuh sesi malam &amp; akhir pekan</li>
-        <li>Akses QR Code VIP aktif 24 jam di Terminal Hikvision</li>
+        <li>Akses QR Code VIP aktif 24 jam di Terminal Pintu</li>
         <li>Fasilitas prioritas &amp; pembayaran QRIS Dinamis</li>
       </ul>
     </div>

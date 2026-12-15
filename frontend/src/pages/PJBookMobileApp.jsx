@@ -759,7 +759,7 @@ export default function PJBookMobileApp() {
                       Mau Olahraga Apa Hari Ini?
                     </div>
                     <div style={{ fontSize: '0.72rem', opacity: 0.9, marginTop: '0.35rem', lineHeight: 1.4 }}>
-                      Booking lapangan instan & buka pintu otomatis Hikvision DS-K1T342MFX dengan PIN 6 digit atau QR di HP Anda!
+                      Booking ruangan instan & buka pintu otomatis dengan PIN 6 digit atau QR di HP Anda!
                     </div>
                     <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.85rem' }}>
                       <button
@@ -1201,7 +1201,7 @@ export default function PJBookMobileApp() {
                     <div>
                       <div style={{ fontSize: '1rem', fontWeight: 800, color: '#fff' }}>E-Tiket & PIN Pintu Saya</div>
                       <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                        Gunakan PIN 6 digit atau QR ini di terminal Hikvision DS-K1T342MFX
+                        Gunakan PIN 6 digit atau QR ini di terminal pintu ruangan
                       </div>
                     </div>
                   </div>
@@ -1265,7 +1265,7 @@ export default function PJBookMobileApp() {
                         color: '#ccfbf1',
                         lineHeight: 1.4
                       }}>
-                        ✓ <strong>Terhubung ke Hardware Hikvision:</strong> PIN <strong>{activeTicketModal.ticket?.pin_code}</strong> aktif otomatis di terminal fisik pintu Lapangan Padel.
+                        ✓ <strong>Terhubung ke Pintu Otomatis:</strong> PIN <strong>{activeTicketModal.ticket?.pin_code}</strong> aktif otomatis di terminal pintu ruangan.
                       </div>
                     </div>
                   )}

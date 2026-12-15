@@ -420,7 +420,7 @@ export default function SuperAdminDashboard() {
   };
 
   const handleDeleteMember = async (id, name) => {
-    if (!window.confirm(`Hapus member ${name}? Hak akses PIN pada Hikvision juga akan dicabut.`)) return;
+    if (!window.confirm(`Hapus member ${name}? Hak akses PIN pada pintu otomatis juga akan dicabut.`)) return;
     try {
       await api.deleteMember(id);
       loadAllData();
@@ -625,7 +625,7 @@ export default function SuperAdminDashboard() {
         title: isGranted
           ? `Akses Pintu Dibuka (${log?.court_code || log?.device_id || 'Gate'})`
           : `Akses Pintu Ditolak (${log?.court_code || log?.device_id || 'Gate'})`,
-        desc: `${log?.customer_name || log?.booking_code || 'Terminal Hikvision'} • PIN/QR: ${log?.credential_used || '-'}`,
+        desc: `${log?.customer_name || log?.booking_code || 'Terminal Pintu'} • PIN/QR: ${log?.credential_used || '-'}`,
         time: timeStamp ? new Date(timeStamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Baru saja',
         iotObj: log,
         targetTab: 'pengaturan'

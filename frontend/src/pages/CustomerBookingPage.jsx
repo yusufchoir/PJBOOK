@@ -4,10 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import { 
   Calendar, Clock, User, Phone, Mail, CreditCard, CheckCircle2, 
   Copy, ExternalLink, QrCode, Key, Printer, Share2, ArrowRight, Sparkles, AlertCircle,
-  History, RefreshCw
+  History, RefreshCw, Search, X, ArrowLeft
 } from 'lucide-react';
 
 export default function CustomerBookingPage({
+  activePage = 'booking',
+  setActivePage,
   selectedCategory = 'All',
   onOpenIoTSimulator
 }) {
@@ -107,6 +109,7 @@ export default function CustomerBookingPage({
   const [myBookings, setMyBookings] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('ALL'); // 'ALL' | 'PAID' | 'PENDING'
+  const [historySearch, setHistorySearch] = useState('');
   const [openingTicketId, setOpeningTicketId] = useState(null);
 
   const loadMyBookings = async (showSpinner = false) => {
@@ -131,7 +134,174 @@ export default function CustomerBookingPage({
 
   useEffect(() => {
     loadMyBookings(true);
-  }, [user, step]);
+  }, [user, step, activePage]);
+
+  useEffect(() => {
+    if (activePage === 'history' || activePage === 'booking') {
+      if (step !== 'FORM') {
+        setStep('FORM');
+      }
+    }
+  }, [activePage]);
+
+  const handlePrintCustomerTicket = () => {
+    if (!ticketData) return;
+    const esc = (val) => String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const qrImg = ticketData.ticket?.qrDataUrl || '';
+    const qrToken = ticketData.ticket?.qr_token || '-';
+    const pinCode = ticketData.ticket?.pin_code || '';
+    const bookingCode = ticketData.booking_code || ticketData.id || '-';
+    const custName = ticketData.customer_name || '-';
+    const courtName = ticketData.court_name || '-';
+    const bDate = String(ticketData.booking_date || '').slice(0, 10);
+    const sTime = String(ticketData.start_time || '').slice(0, 5);
+    const eTime = String(ticketData.end_time || '').slice(0, 5);
+
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>E-Tiket Akses Ruangan - ${esc(bookingCode)}</title>
+  <style>
+    @page { margin: 10mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #0f172a;
+      display: flex;
+      justify-content: center;
+      background: #ffffff;
+    }
+    .ticket {
+      width: 340px;
+      border: 2px dashed #94a3b8;
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 0 0 4px;
+      color: #0f2942;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #64748b;
+      margin-bottom: 14px;
+      font-family: monospace;
+    }
+    .qr-box {
+      display: inline-block;
+      padding: 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #ffffff;
+      margin-bottom: 10px;
+    }
+    .qr-box img {
+      width: 190px;
+      height: 190px;
+      display: block;
+    }
+    .label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.05em;
+    }
+    .pin {
+      font-size: 22px;
+      font-weight: 800;
+      font-family: monospace;
+      letter-spacing: 0.2em;
+      color: #0f2942;
+      margin: 4px 0 10px;
+    }
+    .token {
+      font-size: 14px;
+      font-weight: 700;
+      font-family: monospace;
+      color: #0f766e;
+      margin: 2px 0 12px;
+    }
+    .details {
+      text-align: left;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 12px;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .note {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #475569;
+      text-align: left;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="ticket">
+    <h1 class="title">E-Tiket Akses Ruangan</h1>
+    <div class="subtitle">ID: ${esc(bookingCode)}</div>
+    ${qrImg ? `<div class="qr-box"><img src="${qrImg}" alt="QR Code" /></div>` : ''}
+    ${pinCode ? `<div class="label">PIN AKSES PINTU (6 DIGIT)</div><div class="pin">${esc(pinCode)}</div>` : ''}
+    <div class="label">KODE AKSES QR</div>
+    <div class="token">${esc(qrToken)}</div>
+    <div class="details">
+      <div>Pemesan: <strong>${esc(custName)}</strong></div>
+      <div>Ruangan: <strong>${esc(courtName)}</strong></div>
+      <div>Jadwal: <strong>${esc(bDate)} (${esc(sTime)} - ${esc(eTime)} WIB)</strong></div>
+    </div>
+    <div class="note">
+      Pintu otomatis aktif mulai 15 menit sebelum sesi hingga 10 menit setelah sesi selesai.
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const triggerPrint = () => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1000);
+    };
+
+    const imgEl = doc.querySelector('img');
+    if (imgEl && !imgEl.complete) {
+      imgEl.onload = triggerPrint;
+      imgEl.onerror = triggerPrint;
+    } else {
+      setTimeout(triggerPrint, 100);
+    }
+  };
 
   const handleOpenHistoryTicket = async (booking) => {
     setOpeningTicketId(booking.id);
@@ -161,9 +331,16 @@ export default function CustomerBookingPage({
   };
 
   const filteredHistory = myBookings.filter((b) => {
-    if (historyFilter === 'PAID') return b.status === 'CONFIRMED' || b.status === 'COMPLETED';
-    if (historyFilter === 'PENDING') return b.status === 'PENDING';
-    return true;
+    if (historyFilter === 'PAID' && b.status !== 'CONFIRMED' && b.status !== 'COMPLETED') return false;
+    if (historyFilter === 'PENDING' && b.status !== 'PENDING') return false;
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return true;
+    const code = String(b.booking_code || b.id || '').toLowerCase();
+    const court = String(b.court_name || '').toLowerCase();
+    const date = String(b.booking_date || '').toLowerCase();
+    const time = `${String(b.start_time || '').slice(0, 5)}-${String(b.end_time || '').slice(0, 5)}`.toLowerCase();
+    const status = String(b.status || '').toLowerCase();
+    return code.includes(q) || court.includes(q) || date.includes(q) || time.includes(q) || status.includes(q);
   });
 
   // Load Courts
@@ -337,8 +514,8 @@ export default function CustomerBookingPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-      {/* STEP 1: FORM BOOKING */}
-      {step === 'FORM' && (
+      {/* STEP 1: FORM BOOKING (Hanya tampil saat menu Booking aktif) */}
+      {step === 'FORM' && activePage !== 'history' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1.2fr) minmax(320px, 1fr)', gap: '2rem' }}>
           
           {/* Left Column: Court Selector */}
@@ -870,35 +1047,74 @@ export default function CustomerBookingPage({
 
               <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <span>Nomor Booking: <strong>{bookingResult.booking.id}</strong> | Pemesan: <strong>{bookingResult.booking.customer_name}</strong></span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#047857', fontWeight: 700 }}>
-                  <span className="live-indicator" style={{ width: '8px', height: '8px' }} />
-                  Mendeteksi pembayaran QRIS otomatis...
-                </span>
+                {(bookingResult.payment.payment_provider === 'DUITKU' || bookingResult.payment.payment_provider === 'XENDIT') ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#047857', fontWeight: 700 }}>
+                    <span className="live-indicator" style={{ width: '8px', height: '8px' }} />
+                    Mendeteksi pembayaran otomatis...
+                  </span>
+                ) : (
+                  <span style={{ color: '#b45309', fontWeight: 700 }}>
+                    Menunggu konfirmasi Admin
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Instant Simulation Action (Payment Gateway Webhook simulator) */}
-            <div style={{
-              background: '#f0f9ff',
-              border: '1px dashed #0e7490',
-              borderRadius: '12px',
-              padding: '1.25rem',
-              textAlign: 'center'
-            }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.25rem' }}>
-                ⚡ Mode Simulasi Payment Gateway Real-Time
-              </div>
-              <p style={{ fontSize: '0.8rem', marginBottom: '1rem' }}>
-                Di lingkungan pengujian ini, Anda dapat menekan tombol di bawah untuk menyimulasikan notifikasi Webhook sukses dari perbankan secara instan!
-              </p>
-              <button
-                onClick={handleSimulatePayment}
-                className="btn btn-primary"
-                style={{ width: '100%', fontSize: '1rem' }}
-              >
-                <CheckCircle2 size={18} /> Simulasi Pembayaran Berhasil (Trigger Webhook)
-              </button>
-            </div>
+            {/* Instruksi Konfirmasi Pembayaran Manual (Khusus Mode Manual — tanpa tombol simulasi) */}
+            {(!bookingResult.payment.payment_provider || bookingResult.payment.payment_provider === 'SIMULATION') && (() => {
+              const waNum = gatewayStatus?.manual?.whatsapp_confirm || '';
+              const emailAdmin = gatewayStatus?.manual?.email_confirm || '';
+              const cleanWa = String(waNum).replace(/[^0-9]/g, '').replace(/^0/, '62');
+              const amountText = `Rp ${Number(bookingResult.payment.amount || 0).toLocaleString('id-ID')}`;
+              const confirmMsg = `Halo Admin, saya ingin mengirimkan bukti pembayaran manual untuk booking ${bookingResult.booking.id} (${bookingResult.booking.court_name}) sebesar ${amountText} atas nama ${bookingResult.booking.customer_name}.`;
+              const mailSubject = encodeURIComponent(`Konfirmasi Pembayaran Manual - ${bookingResult.booking.id}`);
+              const mailBody = encodeURIComponent(confirmMsg);
+
+              return (
+                <div style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '12px',
+                  padding: '1.15rem 1.25rem',
+                  textAlign: 'left',
+                  color: '#78350f'
+                }}>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#92400e', marginBottom: '0.35rem' }}>
+                    Kirim Bukti Pembayaran ke Admin
+                  </div>
+                  <p style={{ fontSize: '0.8rem', margin: '0 0 0.85rem', lineHeight: 1.5, color: '#78350f' }}>
+                    Setelah melakukan pembayaran, silakan kirimkan <strong>bukti transfer / QRIS</strong> beserta Nomor Booking <strong>{bookingResult.booking.id}</strong> ke <strong>WhatsApp Admin</strong> atau <strong>Email Admin</strong> agar segera dikonfirmasi dan E-Tiket Anda aktif.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+                    {waNum && (
+                      <a
+                        href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(confirmMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-primary btn-sm"
+                        style={{ flex: '1 1 200px', textDecoration: 'none', justifyContent: 'center', background: '#059669', borderColor: '#059669' }}
+                      >
+                        <Phone size={15} /> Kirim Bukti via WA ({waNum})
+                      </a>
+                    )}
+                    {emailAdmin && (
+                      <a
+                        href={`mailto:${emailAdmin}?subject=${mailSubject}&body=${mailBody}`}
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: '1 1 200px', textDecoration: 'none', justifyContent: 'center' }}
+                      >
+                        <Mail size={15} /> Kirim Bukti via Email ({emailAdmin})
+                      </a>
+                    )}
+                  </div>
+                  {!waNum && !emailAdmin && (
+                    <div style={{ fontSize: '0.76rem', color: '#92400e', fontStyle: 'italic' }}>
+                      Hubungi petugas / admin di lokasi dengan menunjukkan bukti bayar &amp; Nomor Booking <strong>{bookingResult.booking.id}</strong>.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <button
               onClick={() => setStep('FORM')}
@@ -1033,35 +1249,15 @@ export default function CustomerBookingPage({
               </div>
             </div>
 
-            {/* Status Integrasi Terminal Fisik Hikvision */}
-            <div style={{
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              borderRadius: '12px',
-              padding: '1rem',
-              color: '#166534',
-              fontSize: '0.86rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.4rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#047857' }}>
-                <CheckCircle2 size={18} /> QR Code &amp; PIN 6-Digit Terdaftar di 1 Pintu Utama Hikvision!
-              </div>
-              <div style={{ fontSize: '0.82rem', color: '#166534', lineHeight: 1.45 }}>
-                Akses <strong>QR Code</strong> dan <strong>PIN {ticketData.ticket?.pin_code}</strong> telah otomatis disinkronkan ke Terminal Fisik <strong>Hikvision DS-K1T342MFX</strong> (1 Pintu Utama).
-                Anda dapat membuka pintu dengan <strong>memindai QR Code</strong> pada kamera mesin atau <strong>mengetik PIN 6 digit</strong> pada keypad layar sentuh.
-              </div>
-            </div>
-
             {/* Actions */}
             <div>
               <button
-                onClick={() => window.print()}
+                type="button"
+                onClick={handlePrintCustomerTicket}
                 className="btn btn-secondary"
                 style={{ width: '100%' }}
               >
-                <Printer size={18} /> Cetak E-Tiket & Struk
+                <Printer size={18} /> Cetak E-Tiket &amp; Struk
               </button>
             </div>
 
@@ -1070,6 +1266,7 @@ export default function CustomerBookingPage({
                 setStep('FORM');
                 setTicketData(null);
                 setBookingResult(null);
+                if (setActivePage) setActivePage('booking');
               }}
               className="btn btn-outline"
               style={{ width: '100%' }}
@@ -1080,8 +1277,8 @@ export default function CustomerBookingPage({
         </div>
       )}
 
-      {/* HISTORY TRANSAKSI PELANGGAN */}
-      {step === 'FORM' && user && (
+      {/* MENU TERPISAH: HISTORY TRANSAKSI PELANGGAN */}
+      {step === 'FORM' && activePage === 'history' && user && (
         <div
           id="history-transaksi"
           style={{
@@ -1117,6 +1314,96 @@ export default function CustomerBookingPage({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {setActivePage && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('booking')}
+                  style={{
+                    padding: '0.4rem 0.85rem',
+                    borderRadius: '999px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem'
+                  }}
+                >
+                  <ArrowLeft size={14} /> Kembali ke Booking
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => loadMyBookings(true)}
+                disabled={loadingHistory}
+                title="Muat ulang riwayat transaksi"
+                style={{
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: loadingHistory ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem'
+                }}
+              >
+                <RefreshCw size={13} /> {loadingHistory ? 'Memuat...' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+
+          {/* Search Bar & Filter Status */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.7rem', marginBottom: '1rem' }}>
+            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}>
+              <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+              <input
+                type="text"
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder="Cari kode booking, ruangan, tanggal, atau status..."
+                style={{
+                  width: '100%',
+                  padding: '0.52rem 2rem 0.52rem 2.2rem',
+                  borderRadius: '9px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  fontSize: '0.82rem',
+                  color: '#0f172a',
+                  boxSizing: 'border-box'
+                }}
+              />
+              {historySearch && (
+                <button
+                  type="button"
+                  onClick={() => setHistorySearch('')}
+                  aria-label="Hapus pencarian"
+                  style={{
+                    position: 'absolute',
+                    right: '0.5rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#64748b',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '2px'
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
               {[
                 { id: 'ALL', label: `Semua (${myBookings.length})` },
                 { id: 'PAID', label: `Lunas (${myBookings.filter(b => b.status === 'CONFIRMED' || b.status === 'COMPLETED').length})` },
@@ -1140,27 +1427,6 @@ export default function CustomerBookingPage({
                   {tab.label}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => loadMyBookings(true)}
-                disabled={loadingHistory}
-                title="Muat ulang riwayat transaksi"
-                style={{
-                  padding: '0.38rem 0.7rem',
-                  borderRadius: '999px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#334155',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  cursor: loadingHistory ? 'wait' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem'
-                }}
-              >
-                <RefreshCw size={13} /> {loadingHistory ? 'Memuat...' : 'Refresh'}
-              </button>
             </div>
           </div>
 

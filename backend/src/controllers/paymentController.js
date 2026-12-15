@@ -25,6 +25,7 @@ async function getManualPaymentConfig() {
     account_number: String(cfg.account_number || '').trim(),
     account_holder: String(cfg.account_holder || '').trim(),
     whatsapp_confirm: String(cfg.whatsapp_confirm || '').trim(),
+    email_confirm: String(cfg.email_confirm || '').trim(),
     instructions: String(cfg.instructions || '').trim(),
     qris_image_url: String(cfg.qris_image_url || '').trim()
   };
@@ -497,6 +498,7 @@ class PaymentController {
         account_number: body.account_number !== undefined ? String(body.account_number).trim() : prev.account_number,
         account_holder: body.account_holder !== undefined ? String(body.account_holder).trim() : prev.account_holder,
         whatsapp_confirm: body.whatsapp_confirm !== undefined ? String(body.whatsapp_confirm).trim() : prev.whatsapp_confirm,
+        email_confirm: body.email_confirm !== undefined ? String(body.email_confirm).trim() : prev.email_confirm,
         instructions: body.instructions !== undefined ? String(body.instructions).trim() : prev.instructions,
         qris_image_url: body.qris_image_url !== undefined ? String(body.qris_image_url).trim() : prev.qris_image_url
       };

@@ -72,6 +72,8 @@ function MainApp() {
           <LoginPage onSuccess={() => setActivePage('booking')} />
         ) : (
           <CustomerBookingPage
+            activePage={activePage}
+            setActivePage={setActivePage}
             selectedCategory={selectedCategory}
             setSelectedCategory={setSelectedCategory}
             onOpenIoTSimulator={() => window.open('/access-control', '_blank')}

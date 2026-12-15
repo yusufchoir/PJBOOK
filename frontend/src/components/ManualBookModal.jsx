@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { BookOpen, X, UserCheck, Calendar, CreditCard, QrCode, DoorOpen, Bell } from 'lucide-react';
 
 const STEPS = [
@@ -41,9 +42,20 @@ const STEPS = [
 ];
 
 export default function ManualBookModal({ open, onClose }) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
       style={{
@@ -54,7 +66,7 @@ export default function ManualBookModal({ open, onClose }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 200,
+        zIndex: 9999,
         padding: '1rem'
       }}
     >
@@ -221,6 +233,7 @@ export default function ManualBookModal({ open, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

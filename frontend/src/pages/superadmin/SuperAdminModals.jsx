@@ -664,7 +664,7 @@ export default function SuperAdminModals({
           fontSize: '0.75rem',
           color: '#166534'
         }}>
-          ℹ️ Akses QR Code member akan langsung didaftarkan ke memori 1 Pintu Utama Hikvision (10.2.11.20) dengan masa aktif 1 bulan penuh (tanpa PIN).
+          ℹ️ Akses QR Code member akan langsung didaftarkan ke perangkat pintu otomatis dengan masa aktif 1 bulan penuh.
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
@@ -842,7 +842,7 @@ export default function SuperAdminModals({
               gap: '0.75rem'
             }}>
               <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e40af' }}>PIN AKSES SMART GATE HIKVISION</div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e40af' }}>PIN AKSES SMART GATE</div>
                 <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1d4ed8', letterSpacing: '0.15em', fontFamily: 'monospace', marginTop: '0.15rem' }}>
                   {selectedNotif.bookingObj.access_pin || '-'}
                 </div>
@@ -867,7 +867,7 @@ export default function SuperAdminModals({
               justifyContent: 'space-between'
             }}>
               <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>STATUS AKSES PINTU HIKVISION</div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>STATUS AKSES PINTU</div>
                 <div style={{
                   fontSize: '0.95rem',
                   fontWeight: 800,
@@ -904,13 +904,13 @@ export default function SuperAdminModals({
               <div>
                 <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>PENGGUNA / PELANGGAN</div>
                 <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#0f172a', marginTop: '0.15rem' }}>
-                  {selectedNotif.iotObj.customer_name || 'Terminal Hikvision'}
+                  {selectedNotif.iotObj.customer_name || 'Terminal Pintu'}
                 </div>
               </div>
               <div>
                 <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>TERMINAL / LAPANGAN</div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a', marginTop: '0.15rem' }}>
-                  {selectedNotif.iotObj.court_name || selectedNotif.iotObj.device_id || 'Smart Gate Hikvision'}
+                  {selectedNotif.iotObj.court_name || selectedNotif.iotObj.device_id || 'Smart Gate'}
                 </div>
               </div>
               <div>
