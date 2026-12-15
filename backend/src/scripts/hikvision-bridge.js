@@ -249,8 +249,8 @@ async function syncOnce() {
           isapi_port: info.isapi_port || 80,
           isapi_username: info.isapi_username || DEFAULT_HIK_USER
         });
-        const rm = await hikvisionService.removeEmployeeFromTerminal(dev, info.employeeNo);
-        if (rm && rm.removed) {
+        const rm = await hikvisionService.revokeTicketFromTerminal(dev, info.employeeNo);
+        if (rm && rm.ok && !rm.simulated) {
           console.log(`[Bridge] 🧹 REMOVED Booking ${info.booking_id || stateKey} (Emp ${info.employeeNo}) dari ${dev.ip_address}`);
           delete state.bookings[stateKey];
           stateChanged = true;
@@ -299,8 +299,8 @@ async function syncOnce() {
             isapi_port: info.isapi_port || 80,
             isapi_username: info.isapi_username || DEFAULT_HIK_USER
           });
-          const rm = await hikvisionService.removeEmployeeFromTerminal(dev, info.employeeNo);
-          if (rm && rm.removed) {
+          const rm = await hikvisionService.revokeTicketFromTerminal(dev, info.employeeNo);
+          if (rm && rm.ok && !rm.simulated) {
             console.log(`[Bridge] 🧹 REMOVED Expired Member ${mKey} (${info.employeeNo}) dari ${dev.ip_address}`);
             delete state.members[mKey];
             stateChanged = true;
