@@ -17,3 +17,5 @@ backend/public/uploads/
 **/.DS_Store
 *.log
 npm-debug.log*
+.bridge-state.json
+**/.bridge-state.json
