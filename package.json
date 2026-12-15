@@ -1,6 +1,7 @@
 {
   "name": "patrabooking-workspace",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "PatraBooking Full-Stack Platform (Express, React, MySQL & IoT Access Control)",
   "scripts": {
     "start": "node backend/src/server.js",

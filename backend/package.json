@@ -1,6 +1,7 @@
 {
   "name": "patrabooking-backend",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "PatraBooking Backend API with IoT Gate Access & Virtual Account Payment",
   "main": "src/server.js",
   "scripts": {
