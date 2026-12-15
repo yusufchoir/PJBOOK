@@ -149,6 +149,27 @@ describe('Xendit Payment Gateway Integration', () => {
       assert.equal('callback_token' in saveBody.data, false);
       assert.equal(saveBody.data.provider_preference, 'XENDIT');
       assert.equal(saveBody.data.active_provider, 'XENDIT');
+
+      // Public gateway-status reports XENDIT while enabled
+      const gwOnRes = await fetch(`${baseUrl}/api/payments/gateway-status`);
+      assert.equal(gwOnRes.status, 200);
+      const gwOnBody = await gwOnRes.json();
+      assert.equal(gwOnBody.data.active_provider, 'XENDIT');
+      assert.equal(gwOnBody.data.xendit.configured, true);
+
+      // Disabling Xendit hides Xendit from active_provider
+      await fetch(`${baseUrl}/api/payments/xendit/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superToken}`
+        },
+        body: JSON.stringify({ enabled: false })
+      });
+      const gwOffRes = await fetch(`${baseUrl}/api/payments/gateway-status`);
+      const gwOffBody = await gwOffRes.json();
+      assert.equal(gwOffBody.data.xendit.configured, false);
+      assert.notEqual(gwOffBody.data.active_provider, 'XENDIT');
     } finally {
       xenditService.resetOverride();
       await paymentService.setActiveProvider(db, 'AUTO');

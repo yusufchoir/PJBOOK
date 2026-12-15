@@ -42,6 +42,11 @@ async function ensureSchemaInitialized(cfg, conn) {
     if (!Array.isArray(cols) || cols.length === 0) {
       await conn.query("ALTER TABLE bookings ADD COLUMN reminder_15m_sent TINYINT(1) NOT NULL DEFAULT 0").catch(() => {});
     }
+    // Pastikan kolom address tersedia pada tabel users
+    const [addrCols] = await conn.query("SHOW COLUMNS FROM users LIKE 'address'").catch(() => [[]]);
+    if (!Array.isArray(addrCols) || addrCols.length === 0) {
+      await conn.query("ALTER TABLE users ADD COLUMN address TEXT NULL").catch(() => {});
+    }
     return;
   }
 
@@ -197,7 +202,7 @@ const db = {
 
     async findAll() {
       if (isMysqlConnected) {
-        const [rows] = await mysqlPool.query('SELECT id, name, email, role, phone, is_active, created_at FROM users ORDER BY id ASC');
+        const [rows] = await mysqlPool.query('SELECT id, name, email, role, phone, address, is_active, created_at FROM users ORDER BY id ASC');
         return rows;
       }
       return store.users.map(({ password_hash, ...u }) => u);

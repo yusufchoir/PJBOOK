@@ -1,6 +1,8 @@
 const paymentService = require('../services/paymentService');
 const duitkuService = require('../services/duitkuService');
 const xenditService = require('../services/xenditService');
+const fs = require('fs');
+const path = require('path');
 const db = require('../db');
 const { ROLES, isPaymentSimulationEnabled } = require('../config/constants');
 
@@ -13,6 +15,19 @@ function isBookingOwner(booking, user) {
     return booking.customer_email.toLowerCase() === user.email.toLowerCase();
   }
   return false;
+}
+
+async function getManualPaymentConfig() {
+  const saved = await db.settings.get('manual_payment_config').catch(() => null);
+  const cfg = saved && typeof saved === 'object' ? saved : {};
+  return {
+    bank_name: String(cfg.bank_name || '').trim(),
+    account_number: String(cfg.account_number || '').trim(),
+    account_holder: String(cfg.account_holder || '').trim(),
+    whatsapp_confirm: String(cfg.whatsapp_confirm || '').trim(),
+    instructions: String(cfg.instructions || '').trim(),
+    qris_image_url: String(cfg.qris_image_url || '').trim()
+  };
 }
 
 class PaymentController {
@@ -210,6 +225,30 @@ class PaymentController {
           productDetail,
           additionalParam,
           merchantUserId
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Status Payment Gateway Aktif untuk Halaman Checkout Pelanggan (Aman — tanpa API Key / Secret)
+   */
+  async getGatewayStatus(_req, res, next) {
+    try {
+      await duitkuService.loadFromDb(db);
+      await xenditService.loadFromDb(db);
+      await paymentService.loadProviderFromDb(db);
+      const manual = await getManualPaymentConfig();
+      res.json({
+        success: true,
+        data: {
+          active_provider: paymentService.getActiveProvider(),
+          provider_preference: paymentService.getProviderPreference(),
+          duitku: duitkuService.getPublicStatus(),
+          xendit: xenditService.getPublicStatus(),
+          manual
         }
       });
     } catch (err) {
@@ -423,6 +462,92 @@ class PaymentController {
         ok: false,
         message: `Gagal menghubungi server Xendit: ${err.message}`
       });
+    }
+  }
+
+  /**
+   * Ambil Pengaturan Pembayaran Manual (Bank, Rekening, QRIS, WhatsApp Konfirmasi)
+   */
+  async getManualPaymentSettings(_req, res, next) {
+    try {
+      await paymentService.loadProviderFromDb(db);
+      const manual = await getManualPaymentConfig();
+      res.json({
+        success: true,
+        data: {
+          ...manual,
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Simpan Pengaturan Pembayaran Manual dari Dashboard Super Admin
+   */
+  async updateManualPaymentSettings(req, res, next) {
+    try {
+      const prev = await getManualPaymentConfig();
+      const body = req.body || {};
+      const nextCfg = {
+        bank_name: body.bank_name !== undefined ? String(body.bank_name).trim() : prev.bank_name,
+        account_number: body.account_number !== undefined ? String(body.account_number).trim() : prev.account_number,
+        account_holder: body.account_holder !== undefined ? String(body.account_holder).trim() : prev.account_holder,
+        whatsapp_confirm: body.whatsapp_confirm !== undefined ? String(body.whatsapp_confirm).trim() : prev.whatsapp_confirm,
+        instructions: body.instructions !== undefined ? String(body.instructions).trim() : prev.instructions,
+        qris_image_url: body.qris_image_url !== undefined ? String(body.qris_image_url).trim() : prev.qris_image_url
+      };
+
+      await db.settings.set('manual_payment_config', nextCfg);
+      if (body.provider_preference) {
+        await paymentService.setActiveProvider(db, body.provider_preference);
+      }
+
+      res.json({
+        success: true,
+        message: 'Informasi Pembayaran Manual berhasil disimpan.',
+        data: {
+          ...nextCfg,
+          provider_preference: paymentService.getProviderPreference(),
+          active_provider: paymentService.getActiveProvider()
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Upload Gambar QRIS Pembayaran Manual (disimpan di volume uploads_data)
+   */
+  async uploadManualQris(req, res, next) {
+    try {
+      const { dataUrl } = req.body || {};
+      if (!dataUrl || typeof dataUrl !== 'string') {
+        return res.status(400).json({ success: false, message: 'Gambar QRIS tidak ditemukan.' });
+      }
+      const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i.exec(dataUrl);
+      if (!match) {
+        return res.status(400).json({ success: false, message: 'Format gambar tidak valid. Gunakan JPG, PNG, atau WEBP.' });
+      }
+      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+      const buffer = Buffer.from(match[2], 'base64');
+      if (buffer.length > 5 * 1024 * 1024) {
+        return res.status(413).json({ success: false, message: 'Ukuran gambar QRIS maksimal 5 MB.' });
+      }
+      const uploadDir = path.join(__dirname, '../../public/uploads/courts');
+      fs.mkdirSync(uploadDir, { recursive: true });
+      const filename = `qris-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+      fs.writeFileSync(path.join(uploadDir, filename), buffer);
+      res.json({
+        success: true,
+        url: `/uploads/courts/${filename}`
+      });
+    } catch (err) {
+      next(err);
     }
   }
 

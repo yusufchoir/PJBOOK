@@ -41,7 +41,8 @@ class AuthController {
           name: user.name,
           email: user.email,
           role: user.role,
-          phone: user.phone
+          phone: user.phone,
+          address: user.address || ''
         }
       });
     } catch (err) {
@@ -174,7 +175,8 @@ class AuthController {
           name: user.name,
           email: user.email,
           role: user.role,
-          phone: user.phone || '081299887766'
+          phone: user.phone || '081299887766',
+          address: user.address || ''
         }
       });
     } catch (err) {
@@ -194,7 +196,71 @@ class AuthController {
           name: req.user.name,
           email: req.user.email,
           role: req.user.role,
-          phone: req.user.phone
+          phone: req.user.phone,
+          address: req.user.address || ''
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * 5. Update Profil Akun (No. WhatsApp, Alamat Rumah, & Ganti Password)
+   */
+  async updateProfile(req, res, next) {
+    try {
+      const { phone, address, current_password, new_password } = req.body || {};
+      const user = await db.users.findById(req.user.id);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Akun pengguna tidak ditemukan.' });
+      }
+
+      const updateData = {};
+      if (phone !== undefined) {
+        const cleanPhone = String(phone).trim();
+        if (!cleanPhone) {
+          return res.status(400).json({ success: false, message: 'Nomor WhatsApp tidak boleh kosong.' });
+        }
+        updateData.phone = cleanPhone;
+      }
+
+      if (address !== undefined) {
+        updateData.address = String(address).trim();
+      }
+
+      if (new_password && String(new_password).trim()) {
+        const cleanNewPass = String(new_password);
+        if (cleanNewPass.length < 6) {
+          return res.status(400).json({ success: false, message: 'Password baru minimal terdiri dari 6 karakter.' });
+        }
+        if (!current_password) {
+          return res.status(400).json({ success: false, message: 'Masukkan password lama terlebih dahulu untuk mengganti password.' });
+        }
+        const isCurrentValid = await bcrypt.compare(String(current_password), user.password_hash);
+        if (!isCurrentValid) {
+          return res.status(400).json({ success: false, message: 'Password lama yang Anda masukkan salah.' });
+        }
+        updateData.password_hash = await bcrypt.hash(cleanNewPass, 10);
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        return res.status(400).json({ success: false, message: 'Tidak ada perubahan data yang dikirim.' });
+      }
+
+      const updated = await db.users.update(user.id, updateData);
+      res.json({
+        success: true,
+        message: updateData.password_hash
+          ? 'Profil dan password berhasil diperbarui.'
+          : 'Pengaturan akun berhasil diperbarui.',
+        user: {
+          id: updated.id,
+          name: updated.name,
+          email: updated.email,
+          role: updated.role,
+          phone: updated.phone,
+          address: updated.address || ''
         }
       });
     } catch (err) {

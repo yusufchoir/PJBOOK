@@ -93,6 +93,18 @@ export function AuthProvider({ children }) {
     return saveSession(res);
   };
 
+  const updateProfile = async (payload) => {
+    const res = await api.updateProfile(payload);
+    if (res?.success && res.user) {
+      setUser(res.user);
+      localStorage.setItem(userKey, JSON.stringify(res.user));
+      if (portalType === 'CUSTOMER' && res.user.phone) {
+        localStorage.setItem('pjbook_phone', res.user.phone);
+      }
+    }
+    return res;
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -118,6 +130,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         loginWithGoogle,
+        updateProfile,
         logout
       }}
     >

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { LogOut } from 'lucide-react';
+import { LogOut, BookOpen, Settings } from 'lucide-react';
+import ManualBookModal from './ManualBookModal';
+import CustomerSettingsModal from './CustomerSettingsModal';
 
 export default function Navbar({
   activePage,
@@ -11,6 +13,8 @@ export default function Navbar({
 }) {
   const { user, isAuthenticated, logout } = useAuth();
   const [categories, setCategories] = useState(['All', 'Padel']);
+  const [manualBookOpen, setManualBookOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -79,8 +83,50 @@ export default function Navbar({
           )}
         </div>
 
-        {/* Right Group: Customer Info */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        {/* Right Group: Manual Book & Customer Info */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setManualBookOpen(true)}
+            title="Buka Panduan Cara Order"
+            style={{
+              padding: '0.48rem 0.9rem',
+              borderRadius: '999px',
+              border: '1px solid #bfdbfe',
+              background: '#eff6ff',
+              color: '#1e40af',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+          >
+            <BookOpen size={15} />
+            <span>Manual Book</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="Setting Akun (Password, WhatsApp, Alamat)"
+            style={{
+              padding: '0.48rem 0.9rem',
+              borderRadius: '999px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+          >
+            <Settings size={15} />
+            <span>Setting</span>
+          </button>
           {isAuthenticated && user && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <div style={{ textAlign: 'right' }}>
@@ -103,6 +149,8 @@ export default function Navbar({
           )}
         </div>
       </div>
+      <ManualBookModal open={manualBookOpen} onClose={() => setManualBookOpen(false)} />
+      <CustomerSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </header>
   );
 }

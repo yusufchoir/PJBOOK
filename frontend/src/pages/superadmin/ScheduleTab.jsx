@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Filter, RefreshCw, Search } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Filter, RefreshCw, Search, X, Printer } from 'lucide-react';
 import { api } from '../../services/api';
 
 export default function ScheduleTab({
@@ -19,6 +19,121 @@ export default function ScheduleTab({
   handleDeleteBooking
 }) {
   const [approvingId, setApprovingId] = useState(null);
+  const [popupTicket, setPopupTicket] = useState(null);
+  const [loadingTicketId, setLoadingTicketId] = useState(null);
+
+  useEffect(() => {
+    if (!popupTicket) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPopupTicket(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [popupTicket]);
+
+  const handleOpenTicketPopup = async (booking) => {
+    setLoadingTicketId(booking.id);
+    try {
+      const detail = await api.getBookingById(booking.id);
+      if (detail?.success && detail.data) {
+        setPopupTicket(detail.data);
+      } else {
+        window.alert(detail?.message || 'Gagal memuat tiket QR & PIN.');
+      }
+    } catch (err) {
+      window.alert('Gagal menghubungi server untuk memuat tiket.');
+    } finally {
+      setLoadingTicketId(null);
+    }
+  };
+
+  const handlePrintPopupTicket = () => {
+    if (!popupTicket) return;
+    const esc = (val) => String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const qrImg = popupTicket.ticket?.qrDataUrl || '';
+    const qrToken = popupTicket.ticket?.qr_token || '-';
+    const pinCode = popupTicket.ticket?.pin_code || '';
+    const bookingCode = popupTicket.booking_code || popupTicket.id || '-';
+    const customerName = popupTicket.customer_name || '-';
+    const courtName = popupTicket.court_name || '-';
+    const bookingDate = String(popupTicket.booking_date || '').slice(0, 10);
+    const startTime = String(popupTicket.start_time || '').slice(0, 5);
+    const endTime = String(popupTicket.end_time || '').slice(0, 5);
+
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>E-Tiket QR Code Pintu - ${esc(bookingCode)}</title>
+  <style>
+    @page { margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; display: flex; justify-content: center; background: #fff; }
+    .ticket { width: 320px; border: 2px dashed #94a3b8; border-radius: 14px; padding: 20px; text-align: center; }
+    .title { font-size: 16px; font-weight: 800; margin: 0 0 12px; color: #0f172a; }
+    .qr-box { display: inline-block; padding: 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; margin-bottom: 10px; }
+    .qr-box img { width: 190px; height: 190px; display: block; }
+    .code-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: 0.05em; }
+    .code-value { font-size: 16px; font-weight: 800; font-family: monospace; color: #0f766e; margin: 4px 0 12px; }
+    .pin-value { font-size: 18px; font-weight: 800; font-family: monospace; letter-spacing: 0.18em; color: #0f2942; margin: 2px 0 12px; }
+    .details { text-align: left; border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 13px; line-height: 1.6; }
+    .details div { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="ticket">
+    <h1 class="title">E-Tiket QR Code Pintu</h1>
+    ${qrImg ? `<div class="qr-box"><img src="${qrImg}" alt="QR Code" /></div>` : ''}
+    <div class="code-label">KODE AKSES QR</div>
+    <div class="code-value">${esc(qrToken)}</div>
+    ${pinCode ? `<div class="code-label">PIN PINTU (6 DIGIT)</div><div class="pin-value">${esc(pinCode)}</div>` : ''}
+    <div class="details">
+      <div>Kode Booking: <strong>${esc(bookingCode)}</strong></div>
+      <div>Pelanggan: <strong>${esc(customerName)}</strong></div>
+      <div>Fasilitas: <strong>${esc(courtName)}</strong></div>
+      <div>Waktu: <strong>${esc(bookingDate)} (${esc(startTime)} - ${esc(endTime)})</strong></div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const triggerPrint = () => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1000);
+    };
+
+    const imgEl = doc.querySelector('img');
+    if (imgEl && !imgEl.complete) {
+      imgEl.onload = triggerPrint;
+      imgEl.onerror = triggerPrint;
+    } else {
+      setTimeout(triggerPrint, 100);
+    }
+  };
 
   const handleApprovePayment = async (booking) => {
     const confirmed = window.confirm(
@@ -354,13 +469,9 @@ export default function ScheduleTab({
               <td style={{ padding: '0.8rem 0.6rem' }}>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'nowrap' }}>
                   <button
-                    onClick={async () => {
-                      const detail = await api.getBookingById(b.id);
-                      if (detail.success) {
-                        setWalkInSuccessTicket(detail.data);
-                        setActiveTab('booking-baru');
-                      }
-                    }}
+                    type="button"
+                    disabled={loadingTicketId === b.id}
+                    onClick={() => handleOpenTicketPopup(b)}
                     style={{
                       padding: '0.35rem 0.7rem',
                       borderRadius: '6px',
@@ -369,10 +480,10 @@ export default function ScheduleTab({
                       color: '#0f172a',
                       fontSize: '0.75rem',
                       fontWeight: 600,
-                      cursor: 'pointer'
+                      cursor: loadingTicketId === b.id ? 'wait' : 'pointer'
                     }}
                   >
-                    Tiket QR &amp; PIN
+                    {loadingTicketId === b.id ? 'Memuat...' : 'Tiket QR & PIN'}
                   </button>
                   {handleDeleteBooking && (
                     <button
@@ -399,6 +510,154 @@ export default function ScheduleTab({
       </tbody>
     </table>
   </div>
+
+  {/* POPUP TIKET QR & PIN (Tutup via tombol X, klik luar, atau tombol ESC) */}
+  {popupTicket && (
+    <div
+      onClick={() => setPopupTicket(null)}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(15, 23, 42, 0.58)',
+        backdropFilter: 'blur(3px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 180,
+        padding: '1rem'
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: '#ffffff',
+          borderRadius: '16px',
+          maxWidth: '400px',
+          width: '100%',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          padding: '1.35rem',
+          boxShadow: '0 24px 48px rgba(15, 23, 42, 0.35)',
+          color: '#0f172a'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+          <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>
+            E-Tiket QR Code &amp; PIN
+          </h3>
+          <button
+            type="button"
+            onClick={() => setPopupTicket(null)}
+            aria-label="Tutup popup tiket"
+            title="Tutup (ESC)"
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              border: '1px solid #e2e8f0',
+              background: '#f8fafc',
+              color: '#475569',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div style={{
+          background: '#f8fafc',
+          border: '2px dashed #cbd5e1',
+          borderRadius: '14px',
+          padding: '1.2rem',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '0.9rem'
+        }}>
+          {popupTicket.ticket?.qrDataUrl ? (
+            <img
+              src={popupTicket.ticket.qrDataUrl}
+              alt="QR Code"
+              style={{ width: '175px', height: '175px', background: '#ffffff', padding: '8px', borderRadius: '12px', border: '1px solid #e2e8f0' }}
+            />
+          ) : (
+            <div style={{ padding: '1rem', fontSize: '0.8rem', color: '#64748b', textAlign: 'center' }}>
+              Tiket belum diterbitkan (status pembayaran: <strong>{popupTicket.status}</strong>).
+            </div>
+          )}
+
+          {popupTicket.ticket && (
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>KODE AKSES QR</div>
+              <div style={{ fontSize: '1rem', fontWeight: 800, fontFamily: 'monospace', color: '#0f766e', marginTop: '0.15rem' }}>
+                {popupTicket.ticket.qr_token}
+              </div>
+              {popupTicket.ticket.pin_code && (
+                <div style={{ marginTop: '0.45rem' }}>
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b' }}>PIN PINTU (6 DIGIT)</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, fontFamily: 'monospace', letterSpacing: '0.18em', color: '#0f2942' }}>
+                    {popupTicket.ticket.pin_code}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ width: '100%', fontSize: '0.82rem', color: '#334155', borderTop: '1px solid #e2e8f0', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <div>Kode Booking: <strong style={{ fontFamily: 'monospace' }}>{popupTicket.booking_code || popupTicket.id}</strong></div>
+            <div>Pelanggan: <strong>{popupTicket.customer_name}</strong></div>
+            <div>Fasilitas: <strong>{popupTicket.court_name}</strong></div>
+            <div>Waktu: <strong>{String(popupTicket.booking_date || '').slice(0, 10)} ({String(popupTicket.start_time || '').slice(0, 5)} - {String(popupTicket.end_time || '').slice(0, 5)})</strong></div>
+          </div>
+
+          <div style={{ width: '100%', display: 'flex', gap: '0.5rem' }}>
+            {popupTicket.ticket && (
+              <button
+                type="button"
+                onClick={handlePrintPopupTicket}
+                style={{
+                  flex: 1,
+                  padding: '0.6rem',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#0f766e',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem'
+                }}
+              >
+                <Printer size={15} /> Cetak Tiket
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPopupTicket(null)}
+              style={{
+                padding: '0.6rem 1rem',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#334155',
+                fontWeight: 700,
+                fontSize: '0.8rem',
+                cursor: 'pointer'
+              }}
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )}
 </div>
   );
 }

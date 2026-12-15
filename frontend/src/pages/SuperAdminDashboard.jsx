@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
-  Home, CheckSquare, Calendar, Grid, BarChart2, Settings, Users
+  Home, CheckSquare, Calendar, Grid, BarChart2, Settings, Users, UserCog
 } from 'lucide-react';
 import SuperAdminLogin from './superadmin/SuperAdminLogin';
 import SuperAdminSidebar from './superadmin/SuperAdminSidebar';
@@ -12,6 +12,7 @@ import WalkInBookingTab from './superadmin/WalkInBookingTab';
 import ScheduleTab from './superadmin/ScheduleTab';
 import FacilitiesTab from './superadmin/FacilitiesTab';
 import MembersTab from './superadmin/MembersTab';
+import UsersTab from './superadmin/UsersTab';
 import ReportsTab from './superadmin/ReportsTab';
 import SettingsTab from './superadmin/SettingsTab';
 import SuperAdminModals from './superadmin/SuperAdminModals';
@@ -752,6 +753,7 @@ export default function SuperAdminDashboard() {
     { id: 'jadwal-saya', label: 'Jadwal Saya', icon: Calendar },
     { id: 'fasilitas', label: 'Fasilitas', icon: Grid },
     { id: 'member', label: 'Member Bulanan', icon: Users },
+    { id: 'pengguna', label: 'Manajemen Pengguna', icon: UserCog },
     { id: 'laporan', label: 'Laporan', icon: BarChart2 },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings }
   ];
@@ -888,6 +890,17 @@ export default function SuperAdminDashboard() {
               handleRenewMember={handleRenewMember}
               handleDeleteMember={handleDeleteMember}
               handleOpenMemberQris={handleOpenMemberQris}
+            />
+          )}
+
+          {activeTab === 'pengguna' && (
+            <UsersTab
+              user={user}
+              staffUsers={staffUsers}
+              setUserModalOpen={setUserModalOpen}
+              setEditingUser={setEditingUser}
+              setUserForm={setUserForm}
+              handleDeleteUser={handleDeleteUser}
             />
           )}
 

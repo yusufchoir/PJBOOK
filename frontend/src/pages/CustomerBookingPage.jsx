@@ -3,7 +3,8 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   Calendar, Clock, User, Phone, Mail, CreditCard, CheckCircle2, 
-  Copy, ExternalLink, QrCode, Key, Printer, Share2, ArrowRight, Sparkles, AlertCircle 
+  Copy, ExternalLink, QrCode, Key, Printer, Share2, ArrowRight, Sparkles, AlertCircle,
+  History, RefreshCw
 } from 'lucide-react';
 
 export default function CustomerBookingPage({
@@ -19,6 +20,10 @@ export default function CustomerBookingPage({
   const [customerName, setCustomerName] = useState(() => user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(() => user?.phone || '');
   const [customerEmail, setCustomerEmail] = useState(() => user?.email || '');
+
+  useEffect(() => {
+    if (user?.phone) setCustomerPhone(user.phone);
+  }, [user?.phone]);
   const [bookingDate, setBookingDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [startTime, setStartTime] = useState(() => {
     const h = Math.min(21, Math.max(7, new Date().getHours()));
@@ -37,6 +42,129 @@ export default function CustomerBookingPage({
   const [bookingResult, setBookingResult] = useState(null);
   const [ticketData, setTicketData] = useState(null);
   const [copiedVa, setCopiedVa] = useState(false);
+  const [gatewayStatus, setGatewayStatus] = useState({
+    active_provider: 'SIMULATION',
+    duitku: { configured: false, payment_method: 'SP' },
+    xendit: { configured: false }
+  });
+
+  useEffect(() => {
+    let active = true;
+    api.getPaymentGatewayStatus()
+      .then((res) => {
+        if (active && res?.success && res.data) {
+          setGatewayStatus(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const DUITKU_CHANNEL_LABELS = {
+    SP: 'QRIS (ShopeePay / All E-Wallet)',
+    NQ: 'QRIS (Nobu Bank)',
+    GQ: 'QRIS (Gudang Voucher)',
+    BC: 'BCA Virtual Account',
+    M2: 'Mandiri Virtual Account',
+    I1: 'BNI Virtual Account',
+    BR: 'BRI Virtual Account',
+    OV: 'OVO',
+    DA: 'DANA'
+  };
+
+  const activeProvider = gatewayStatus?.active_provider || 'SIMULATION';
+  const paymentMethodInfo = (() => {
+    if (activeProvider === 'XENDIT') {
+      return {
+        title: 'Xendit Payment Gateway (Otomatis)',
+        desc: 'Mendukung QRIS, Virtual Account (BCA, Mandiri, BNI, BRI), & E-Wallet — terverifikasi otomatis.',
+        badge: 'XENDIT AKTIF',
+        badgeClass: 'badge badge-success',
+        submitLabel: 'Lanjut ke Pembayaran Xendit'
+      };
+    }
+    if (activeProvider === 'DUITKU') {
+      const ch = gatewayStatus?.duitku?.payment_method || 'SP';
+      const chLabel = DUITKU_CHANNEL_LABELS[ch] || ch;
+      return {
+        title: `Duitku Payment Gateway — ${chLabel}`,
+        desc: 'Pembayaran online terverifikasi otomatis melalui Duitku.com. E-Tiket langsung terbit setelah lunas.',
+        badge: 'DUITKU AKTIF',
+        badgeClass: 'badge badge-success',
+        submitLabel: 'Lanjut ke Pembayaran Duitku'
+      };
+    }
+    return {
+      title: 'QRIS / Konfirmasi Manual Admin',
+      desc: 'Lakukan pembayaran melalui QRIS atau kasir, lalu pesanan dikonfirmasi oleh Admin untuk menerbitkan E-Tiket.',
+      badge: 'KONFIRMASI MANUAL',
+      badgeClass: 'badge badge-info',
+      submitLabel: 'Buat Pesanan & Lihat Pembayaran'
+    };
+  })();
+
+  // History Transaksi Pelanggan
+  const [myBookings, setMyBookings] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState('ALL'); // 'ALL' | 'PAID' | 'PENDING'
+  const [openingTicketId, setOpeningTicketId] = useState(null);
+
+  const loadMyBookings = async (showSpinner = false) => {
+    if (!user) return;
+    if (showSpinner) setLoadingHistory(true);
+    try {
+      const res = await api.getBookings();
+      if (res?.success && Array.isArray(res.data)) {
+        const sorted = [...res.data].sort((a, b) => {
+          const tA = new Date(a.created_at || a.booking_date || 0).getTime();
+          const tB = new Date(b.created_at || b.booking_date || 0).getTime();
+          return tB - tA;
+        });
+        setMyBookings(sorted);
+      }
+    } catch (err) {
+      console.error('[Load My Bookings Failed]', err);
+    } finally {
+      if (showSpinner) setLoadingHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMyBookings(true);
+  }, [user, step]);
+
+  const handleOpenHistoryTicket = async (booking) => {
+    setOpeningTicketId(booking.id);
+    try {
+      const detail = await api.getBookingById(booking.id);
+      if (detail?.success && detail.data) {
+        if (detail.data.status === 'CONFIRMED' || detail.data.status === 'COMPLETED') {
+          setTicketData(detail.data);
+          setStep('TICKET');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (detail.data.payment) {
+          setBookingResult({
+            booking: detail.data,
+            payment: detail.data.payment
+          });
+          setStep('PAYMENT');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } else {
+        alert(detail?.message || 'Gagal memuat detail transaksi.');
+      }
+    } catch (err) {
+      alert('Gagal memuat detail transaksi.');
+    } finally {
+      setOpeningTicketId(null);
+    }
+  };
+
+  const filteredHistory = myBookings.filter((b) => {
+    if (historyFilter === 'PAID') return b.status === 'CONFIRMED' || b.status === 'COMPLETED';
+    if (historyFilter === 'PENDING') return b.status === 'PENDING';
+    return true;
+  });
 
   // Load Courts
   useEffect(() => {
@@ -385,7 +513,13 @@ export default function CustomerBookingPage({
                   <select 
                     className="form-select"
                     value={durationHours}
-                    onChange={(e) => setDurationHours(Number(e.target.value))}
+                    onChange={(e) => {
+                      const nextDur = Number(e.target.value);
+                      setDurationHours(nextDur);
+                      if (nextDur === 24) {
+                        setStartTime('00:00');
+                      }
+                    }}
                   >
                     {Array.from({ length: 8 }, (_, idx) => idx + 1).map(h => (
                       <option key={h} value={h}>
@@ -412,12 +546,16 @@ export default function CustomerBookingPage({
                     padding: '0.25rem'
                   }}>
                     {slots.map(s => {
-                      const isSelected = startTime === s.time;
                       const isBooked = !s.is_available;
+                      const isFullDayBlocked = durationHours === 24 && !isBooked;
+                      const isSelected = !isFullDayBlocked && startTime === s.time;
                       const isSlotValid = s.is_available && isSlotValidForDuration(s.time, durationHours);
                       const isInsufficientDuration = s.is_available && !isSlotValid;
+                      const isYellowBlocked = isFullDayBlocked || isInsufficientDuration;
                       const tooltip = isBooked
                         ? `Jam ${s.time} sudah dibooking`
+                        : isFullDayBlocked
+                        ? `Durasi 1 Hari (24 Jam) otomatis memblokir seluruh jam (00:00 - 24:00)`
                         : isInsufficientDuration
                         ? `Jam ${s.time} tersedia, tetapi durasi ${durationHours} jam melewati/bentrok slot berikutnya (kurangi durasi jika ingin mulai jam ini)`
                         : `Jam ${s.time} tersedia`;
@@ -425,7 +563,7 @@ export default function CustomerBookingPage({
                         <button
                           key={s.time}
                           type="button"
-                          disabled={!isSlotValid}
+                          disabled={isFullDayBlocked || !isSlotValid}
                           onClick={() => setStartTime(s.time)}
                           title={tooltip}
                           style={{
@@ -435,28 +573,28 @@ export default function CustomerBookingPage({
                               ? '1.5px solid var(--primary)'
                               : isBooked
                                 ? '1px solid #fecaca'
-                                : isInsufficientDuration
+                                : isYellowBlocked
                                   ? '1px dashed #fcd34d'
                                   : '1px solid var(--border-subtle)',
                             background: isSelected
                               ? 'var(--primary)'
                               : isBooked
                                 ? '#fef2f2'
-                                : isInsufficientDuration
+                                : isYellowBlocked
                                   ? '#fffbeb'
                                   : '#f8fafc',
                             color: isSelected
                               ? '#ffffff'
                               : isBooked
                                 ? '#dc2626'
-                                : isInsufficientDuration
+                                : isYellowBlocked
                                   ? '#b45309'
                                   : 'var(--text-main)',
                             fontSize: '0.84rem',
                             fontWeight: 700,
-                            cursor: isSlotValid ? 'pointer' : 'not-allowed',
+                            cursor: !isFullDayBlocked && isSlotValid ? 'pointer' : 'not-allowed',
                             textDecoration: isBooked ? 'line-through' : 'none',
-                            opacity: isBooked ? 0.85 : isInsufficientDuration ? 0.75 : 1
+                            opacity: isBooked ? 0.85 : isYellowBlocked ? 0.85 : 1
                           }}
                         >
                           {s.time}
@@ -476,12 +614,12 @@ export default function CustomerBookingPage({
                     <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#fef2f2', border: '1px solid #fecaca', display: 'inline-block' }} /> Sudah Dibooking
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#b45309' }}>
-                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#fffbeb', border: '1px dashed #fcd34d', display: 'inline-block' }} /> Sisa &lt; {durationHours} Jam
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#fffbeb', border: '1px dashed #fcd34d', display: 'inline-block' }} /> {durationHours === 24 ? 'Terblok Penuh (24 Jam)' : `Sisa < ${durationHours} Jam`}
                   </span>
                 </div>
               </div>
 
-              {/* Payment Gateway: QRIS Only */}
+              {/* Payment Method (Dinamis mengikuti pengaturan Payment Gateway Super Admin) */}
               <div className="form-group">
                 <label className="form-label">METODE PEMBAYARAN *</label>
                 <div style={{
@@ -495,13 +633,19 @@ export default function CustomerBookingPage({
                   background: 'rgba(15, 41, 66, 0.05)'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                    <QrCode size={22} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                    {activeProvider === 'XENDIT' || activeProvider === 'DUITKU'
+                      ? <CreditCard size={22} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                      : <QrCode size={22} style={{ color: 'var(--primary)', flexShrink: 0 }} />}
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--primary)' }}>QRIS (Quick Response Code Indonesian Standard)</div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Mendukung semua M-Banking &amp; E-Wallet (GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BNI, BRI)</div>
+                      <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--primary)' }}>
+                        {paymentMethodInfo.title}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {paymentMethodInfo.desc}
+                      </div>
                     </div>
                   </div>
-                  <span className="badge badge-info">AKTIF</span>
+                  <span className={paymentMethodInfo.badgeClass}>{paymentMethodInfo.badge}</span>
                 </div>
               </div>
 
@@ -551,8 +695,10 @@ export default function CustomerBookingPage({
                 className="btn btn-primary btn-lg"
                 style={{ width: '100%' }}
               >
-                <QrCode size={20} />
-                {isSubmitting ? 'Memproses Pemesanan...' : 'Lanjut ke Pembayaran QRIS'}
+                {activeProvider === 'XENDIT' || activeProvider === 'DUITKU'
+                  ? <CreditCard size={20} />
+                  : <QrCode size={20} />}
+                {isSubmitting ? 'Memproses Pemesanan...' : paymentMethodInfo.submitLabel}
               </button>
             </form>
           </div>
@@ -600,13 +746,67 @@ export default function CustomerBookingPage({
                       ? `XENDIT PAYMENT GATEWAY (${String(bookingResult.payment.xendit_env || 'SANDBOX').toUpperCase()})`
                       : bookingResult.payment.payment_provider === 'DUITKU'
                       ? `QRIS • DUITKU PAYMENT GATEWAY (${String(bookingResult.payment.duitku_env || 'SANDBOX').toUpperCase()})`
-                      : 'QRIS • PJBOOKING (DUMMY / SIMULASI)'}
+                      : 'QRIS • KONFIRMASI MANUAL ADMIN'}
                   </div>
                   <img
-                    src={bookingResult.payment.qris_qr_url || '/qris-payment.jpg'}
+                    src={
+                      bookingResult.payment.payment_provider === 'SIMULATION' && gatewayStatus?.manual?.qris_image_url
+                        ? gatewayStatus.manual.qris_image_url
+                        : (bookingResult.payment.qris_qr_url || '/qris-payment.jpg')
+                    }
                     alt="QRIS Pembayaran"
                     style={{ width: '240px', height: '240px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '8px' }}
                   />
+                  {bookingResult.payment.payment_provider === 'SIMULATION' && (gatewayStatus?.manual?.bank_name || gatewayStatus?.manual?.account_number || gatewayStatus?.manual?.instructions) && (
+                    <div style={{
+                      marginTop: '0.85rem',
+                      padding: '0.85rem 1rem',
+                      borderRadius: '10px',
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      textAlign: 'left',
+                      fontSize: '0.82rem',
+                      color: '#0f172a',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem'
+                    }}>
+                      <div style={{ fontWeight: 800, color: '#0f2942', fontSize: '0.78rem', letterSpacing: '0.03em' }}>
+                        INFORMASI TRANSFER MANUAL
+                      </div>
+                      {gatewayStatus.manual.bank_name && (
+                        <div>Bank: <strong>{gatewayStatus.manual.bank_name}</strong></div>
+                      )}
+                      {gatewayStatus.manual.account_number && (
+                        <div>No. Rekening: <strong style={{ fontFamily: 'monospace', fontSize: '0.9rem', color: '#0f766e' }}>{gatewayStatus.manual.account_number}</strong></div>
+                      )}
+                      {gatewayStatus.manual.account_holder && (
+                        <div>Atas Nama: <strong>{gatewayStatus.manual.account_holder}</strong></div>
+                      )}
+                      {gatewayStatus.manual.instructions && (
+                        <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: '0.2rem', lineHeight: 1.45 }}>
+                          {gatewayStatus.manual.instructions}
+                        </div>
+                      )}
+                      {gatewayStatus.manual.whatsapp_confirm && (() => {
+                        const cleanWa = String(gatewayStatus.manual.whatsapp_confirm).replace(/[^0-9]/g, '').replace(/^0/, '62');
+                        const waText = encodeURIComponent(
+                          `Halo Admin, saya ingin konfirmasi pembayaran manual untuk booking ${bookingResult.booking.id} (${bookingResult.booking.court_name}) sebesar Rp ${Number(bookingResult.payment.amount || 0).toLocaleString('id-ID')}.`
+                        );
+                        return (
+                          <a
+                            href={`https://wa.me/${cleanWa}?text=${waText}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-primary btn-sm"
+                            style={{ marginTop: '0.45rem', textDecoration: 'none', justifyContent: 'center' }}
+                          >
+                            Konfirmasi Pembayaran via WhatsApp →
+                          </a>
+                        );
+                      })()}
+                    </div>
+                  )}
                   {bookingResult.payment.payment_url && (
                     <div style={{ marginTop: '0.75rem' }}>
                       <a
@@ -877,6 +1077,215 @@ export default function CustomerBookingPage({
               Buat Pemesanan Lain
             </button>
           </div>
+        </div>
+      )}
+
+      {/* HISTORY TRANSAKSI PELANGGAN */}
+      {step === 'FORM' && user && (
+        <div
+          id="history-transaksi"
+          style={{
+            background: '#ffffff',
+            borderRadius: '18px',
+            padding: '1.5rem',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: '0 4px 18px rgba(15, 23, 42, 0.04)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: '#eff6ff',
+                color: '#0f2942',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                <History size={19} />
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                  History Transaksi Saya
+                </h2>
+                <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                  Riwayat penyewaan ruangan &amp; akses E-Tiket QR / PIN milik akun <strong>{user.name}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {[
+                { id: 'ALL', label: `Semua (${myBookings.length})` },
+                { id: 'PAID', label: `Lunas (${myBookings.filter(b => b.status === 'CONFIRMED' || b.status === 'COMPLETED').length})` },
+                { id: 'PENDING', label: `Menunggu (${myBookings.filter(b => b.status === 'PENDING').length})` }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setHistoryFilter(tab.id)}
+                  style={{
+                    padding: '0.38rem 0.75rem',
+                    borderRadius: '999px',
+                    border: historyFilter === tab.id ? '1px solid #0f2942' : '1px solid #cbd5e1',
+                    background: historyFilter === tab.id ? '#0f2942' : '#f8fafc',
+                    color: historyFilter === tab.id ? '#ffffff' : '#334155',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => loadMyBookings(true)}
+                disabled={loadingHistory}
+                title="Muat ulang riwayat transaksi"
+                style={{
+                  padding: '0.38rem 0.7rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: loadingHistory ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem'
+                }}
+              >
+                <RefreshCw size={13} /> {loadingHistory ? 'Memuat...' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+
+          {loadingHistory && myBookings.length === 0 ? (
+            <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b', fontSize: '0.84rem' }}>
+              Memuat riwayat transaksi...
+            </div>
+          ) : filteredHistory.length === 0 ? (
+            <div style={{
+              padding: '2rem 1rem',
+              textAlign: 'center',
+              border: '1px dashed #cbd5e1',
+              borderRadius: '12px',
+              color: '#64748b',
+              fontSize: '0.84rem',
+              background: '#f8fafc'
+            }}>
+              Belum ada riwayat transaksi{historyFilter !== 'ALL' ? ' pada filter ini' : ''}. Silakan pilih ruangan di atas untuk membuat reservasi pertama Anda.
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
+                    {['Kode Booking', 'Ruangan / Fasilitas', 'Tanggal & Jam', 'Total Bayar', 'Status', 'Aksi'].map(h => (
+                      <th key={h} style={{ textAlign: 'left', padding: '0.7rem 0.6rem', fontSize: '0.74rem', color: '#64748b', fontWeight: 700 }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredHistory.map((b) => {
+                    const isPaid = b.status === 'CONFIRMED' || b.status === 'COMPLETED';
+                    const isPending = b.status === 'PENDING';
+                    const statusStyle = isPaid
+                      ? { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0', label: 'LUNAS' }
+                      : isPending
+                      ? { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'MENUNGGU BAYAR' }
+                      : { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: b.status || 'BATAL' };
+
+                    return (
+                      <tr key={b.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '0.75rem 0.6rem', fontSize: '0.78rem', fontFamily: 'monospace', fontWeight: 700, color: '#0f2942', whiteSpace: 'nowrap' }}>
+                          {b.booking_code || b.id}
+                        </td>
+                        <td style={{ padding: '0.75rem 0.6rem', fontSize: '0.83rem', fontWeight: 700, color: '#0f172a' }}>
+                          {b.court_name || `Ruangan #${b.court_id}`}
+                        </td>
+                        <td style={{ padding: '0.75rem 0.6rem', fontSize: '0.8rem', color: '#334155', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontWeight: 700 }}>{String(b.booking_date || '').slice(0, 10)}</div>
+                          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                            {String(b.start_time || '').slice(0, 5)} - {String(b.end_time || '').slice(0, 5)} WIB ({b.duration_hours || 1} Jam)
+                          </div>
+                        </td>
+                        <td style={{ padding: '0.75rem 0.6rem', fontSize: '0.83rem', fontWeight: 800, color: '#0f766e', whiteSpace: 'nowrap' }}>
+                          Rp {Number(b.total_price || 0).toLocaleString('id-ID')}
+                        </td>
+                        <td style={{ padding: '0.75rem 0.6rem', whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            fontSize: '0.7rem',
+                            fontWeight: 800,
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            background: statusStyle.bg,
+                            color: statusStyle.color,
+                            border: `1px solid ${statusStyle.border}`
+                          }}>
+                            {statusStyle.label}
+                          </span>
+                        </td>
+                        <td style={{ padding: '0.75rem 0.6rem', whiteSpace: 'nowrap' }}>
+                          {isPaid ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenHistoryTicket(b)}
+                              disabled={openingTicketId === b.id}
+                              style={{
+                                padding: '0.38rem 0.75rem',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#0f766e',
+                                color: '#ffffff',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: openingTicketId === b.id ? 'wait' : 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem'
+                              }}
+                            >
+                              <QrCode size={14} /> {openingTicketId === b.id ? 'Membuka...' : 'Lihat E-Tiket'}
+                            </button>
+                          ) : isPending ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenHistoryTicket(b)}
+                              disabled={openingTicketId === b.id}
+                              style={{
+                                padding: '0.38rem 0.75rem',
+                                borderRadius: '8px',
+                                border: '1px solid #f59e0b',
+                                background: '#fffbeb',
+                                color: '#b45309',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: openingTicketId === b.id ? 'wait' : 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem'
+                              }}
+                            >
+                              <CreditCard size={14} /> {openingTicketId === b.id ? 'Membuka...' : 'Lanjutkan Bayar'}
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

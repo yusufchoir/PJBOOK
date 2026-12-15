@@ -70,13 +70,26 @@ export default function SettingsTab({
   const [xenditMsg, setXenditMsg] = useState(null);
   const [copiedXenditCb, setCopiedXenditCb] = useState(false);
 
+  const [manualForm, setManualForm] = useState({
+    bank_name: '',
+    account_number: '',
+    account_holder: '',
+    whatsapp_confirm: '',
+    instructions: '',
+    qris_image_url: ''
+  });
+  const [savingManual, setSavingManual] = useState(false);
+  const [uploadingManualQris, setUploadingManualQris] = useState(false);
+  const [manualMsg, setManualMsg] = useState(null);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [dRes, xRes] = await Promise.all([
+        const [dRes, xRes, mRes] = await Promise.all([
           api.getDuitkuSettings().catch(() => null),
-          api.getXenditSettings().catch(() => null)
+          api.getXenditSettings().catch(() => null),
+          api.getManualPaymentSettings().catch(() => null)
         ]);
         if (active && dRes?.success && dRes.data) {
           const d = dRes.data;
@@ -128,6 +141,17 @@ export default function SettingsTab({
               ? x.callback_url
               : `${defaultOrigin}/api/payments/xendit/callback`,
             source: x.source || 'none'
+          });
+        }
+        if (active && mRes?.success && mRes.data) {
+          const m = mRes.data;
+          setManualForm({
+            bank_name: m.bank_name || '',
+            account_number: m.account_number || '',
+            account_holder: m.account_holder || '',
+            whatsapp_confirm: m.whatsapp_confirm || '',
+            instructions: m.instructions || '',
+            qris_image_url: m.qris_image_url || ''
           });
         }
       } catch (_) {}
@@ -257,6 +281,56 @@ export default function SettingsTab({
     setTimeout(() => setCopiedXenditCb(false), 1800);
   };
 
+  const handleSaveManual = async (e) => {
+    e.preventDefault();
+    setSavingManual(true);
+    setManualMsg(null);
+    try {
+      const res = await api.updateManualPaymentSettings({
+        ...manualForm,
+        provider_preference: providerPref
+      });
+      if (res?.success && res.data) {
+        if (res.data.provider_preference) setProviderPref(res.data.provider_preference);
+        if (res.data.active_provider) setActiveProvider(res.data.active_provider);
+        setManualMsg({ type: 'success', text: res.message || 'Informasi Pembayaran Manual berhasil disimpan.' });
+      } else {
+        setManualMsg({ type: 'error', text: res?.message || 'Gagal menyimpan informasi Pembayaran Manual.' });
+      }
+    } catch (err) {
+      setManualMsg({ type: 'error', text: 'Gagal terhubung ke server saat menyimpan pembayaran manual.' });
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const handleUploadManualQris = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingManualQris(true);
+    setManualMsg(null);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const res = await api.uploadManualQrisImage(dataUrl);
+      if (res?.success && res.url) {
+        setManualForm(prev => ({ ...prev, qris_image_url: res.url }));
+        setManualMsg({ type: 'success', text: 'Gambar QRIS berhasil diupload. Klik "Simpan Pembayaran Manual" untuk menerapkan.' });
+      } else {
+        setManualMsg({ type: 'error', text: res?.message || 'Gagal mengupload gambar QRIS.' });
+      }
+    } catch (err) {
+      setManualMsg({ type: 'error', text: 'Gagal memproses file gambar QRIS.' });
+    } finally {
+      setUploadingManualQris(false);
+      e.target.value = '';
+    }
+  };
+
   return (
 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
   {/* PENGATURAN PAYMENT GATEWAY (DUITKU.COM & XENDIT) */}
@@ -309,7 +383,7 @@ export default function SettingsTab({
           <option value="AUTO">Provider: Otomatis (Prioritas Terkonfigurasi)</option>
           <option value="DUITKU">Provider: Duitku.com</option>
           <option value="XENDIT">Provider: Xendit</option>
-          <option value="SIMULATION">Provider: Mode QRIS Dummy</option>
+          <option value="SIMULATION">Provider: Pembayaran Manual (Konfirmasi Admin)</option>
         </select>
         <span style={{
           fontSize: '0.72rem',
@@ -324,7 +398,7 @@ export default function SettingsTab({
             ? `● AKTIF: XENDIT (${String(xenditMeta.env || 'sandbox').toUpperCase()})`
             : activeProvider === 'DUITKU'
             ? `● AKTIF: DUITKU (${String(duitkuForm.env || 'sandbox').toUpperCase()})`
-            : '● MODE QRIS DUMMY'}
+            : '● MODE KONFIRMASI MANUAL'}
         </span>
       </div>
     </div>
@@ -370,6 +444,22 @@ export default function SettingsTab({
         }}
       >
         Xendit (Invoice API) {xenditMeta.configured ? '✓' : ''}
+      </button>
+      <button
+        type="button"
+        onClick={() => setPgTab('MANUAL')}
+        style={{
+          padding: '0.45rem 1rem',
+          borderRadius: '7px',
+          border: 'none',
+          background: pgTab === 'MANUAL' ? '#12233d' : 'transparent',
+          color: pgTab === 'MANUAL' ? '#ffffff' : '#475569',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          cursor: 'pointer'
+        }}
+      >
+        Pembayaran Manual {(manualForm.bank_name || manualForm.qris_image_url) ? '✓' : ''}
       </button>
     </div>
 
@@ -719,113 +809,180 @@ export default function SettingsTab({
     </form>
     </>
     )}
-  </div>
-  <div style={{
-    background: '#ffffff',
-    borderRadius: '16px',
-    padding: '1.5rem',
-    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
-  }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-      <h2 style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
-        Manajemen Pengguna & Staf Admin
-      </h2>
-      <button
-        onClick={() => {
-          if (setEditingUser) setEditingUser(null);
-          if (setUserForm) setUserForm({ name: '', email: '', password: '', role: 'ADMIN', phone: '' });
-          setUserModalOpen(true);
-        }}
-        style={{
-          background: '#12233d',
-          color: '#ffffff',
-          border: 'none',
-          padding: '0.5rem 0.95rem',
-          borderRadius: '8px',
-          fontSize: '0.8rem',
-          fontWeight: 600,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.35rem'
-        }}
-      >
-        <Plus size={15} /> Tambah Pengguna
-      </button>
-    </div>
 
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-            {['ID', 'Nama Lengkap', 'Email', 'Role Akses', 'Telepon', 'Aksi'].map(h => (
-              <th key={h} style={{ textAlign: 'left', padding: '0.65rem 0.5rem', fontSize: '0.76rem', color: '#64748b' }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {staffUsers.map(u => (
-            <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-              <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.8rem', color: '#64748b' }}>#{u.id}</td>
-              <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.84rem', fontWeight: 600, color: '#0f172a' }}>{u.name}</td>
-              <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.82rem', color: '#475569' }}>{u.email}</td>
-              <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.76rem', fontWeight: 700, color: '#0284c7' }}>{u.role}</td>
-              <td style={{ padding: '0.7rem 0.5rem', fontSize: '0.82rem', color: '#475569' }}>{u.phone || '-'}</td>
-              <td style={{ padding: '0.7rem 0.5rem' }}>
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (setEditingUser) setEditingUser(u);
-                      if (setUserForm) {
-                        setUserForm({
-                          name: u.name || '',
-                          email: u.email || '',
-                          password: '',
-                          role: u.role || 'CUSTOMER',
-                          phone: u.phone || ''
-                        });
-                      }
-                      setUserModalOpen(true);
-                    }}
-                    style={{
-                      padding: '0.3rem 0.65rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      background: '#f8fafc',
-                      color: '#0f172a',
-                      fontSize: '0.74rem',
-                      fontWeight: 600,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Edit
-                  </button>
-                  {handleDeleteUser && Number(u.id) !== Number(user?.id) && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteUser(u)}
-                      style={{
-                        padding: '0.3rem 0.65rem',
-                        borderRadius: '6px',
-                        border: '1px solid #fecaca',
-                        background: '#fef2f2',
-                        color: '#dc2626',
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Hapus
-                    </button>
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    {pgTab === 'MANUAL' && (
+    <>
+    {manualMsg && (
+      <div style={{
+        padding: '0.75rem 1rem',
+        borderRadius: '10px',
+        marginBottom: '1rem',
+        fontSize: '0.82rem',
+        fontWeight: 600,
+        background: manualMsg.type === 'success' ? '#f0fdf4' : '#fef2f2',
+        color: manualMsg.type === 'success' ? '#166534' : '#b91c1c',
+        border: `1px solid ${manualMsg.type === 'success' ? '#bbf7d0' : '#fecaca'}`
+      }}>
+        {manualMsg.text}
+      </div>
+    )}
+
+    <form onSubmit={handleSaveManual} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      <div style={{ fontSize: '0.78rem', color: '#475569', background: '#f8fafc', padding: '0.65rem 0.85rem', borderRadius: '9px', border: '1px solid #e2e8f0' }}>
+        Informasi di bawah ini akan ditampilkan kepada pelanggan di layar pembayaran ketika mode <strong>Pembayaran Manual (Konfirmasi Admin)</strong> aktif. Persetujuan pembayaran dilakukan melalui menu <strong>Jadwal Saya → Approve Pembayaran</strong>.
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem' }}>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>NAMA BANK</label>
+          <input
+            type="text"
+            placeholder="Contoh: BCA / Mandiri / BRI"
+            value={manualForm.bank_name}
+            onChange={(e) => setManualForm(prev => ({ ...prev, bank_name: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>NOMOR REKENING</label>
+          <input
+            type="text"
+            placeholder="Contoh: 1234567890"
+            value={manualForm.account_number}
+            onChange={(e) => setManualForm(prev => ({ ...prev, account_number: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', fontFamily: 'monospace', boxSizing: 'border-box' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>ATAS NAMA REKENING</label>
+          <input
+            type="text"
+            placeholder="Contoh: PT Patra Booking"
+            value={manualForm.account_holder}
+            onChange={(e) => setManualForm(prev => ({ ...prev, account_holder: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>NO. WHATSAPP KONFIRMASI ADMIN</label>
+          <input
+            type="tel"
+            placeholder="Contoh: 081234567890"
+            value={manualForm.whatsapp_confirm}
+            onChange={(e) => setManualForm(prev => ({ ...prev, whatsapp_confirm: e.target.value }))}
+            style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box' }}
+          />
+        </div>
+      </div>
+
+      <div>
+        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>INSTRUKSI / CATATAN PEMBAYARAN MANUAL</label>
+        <textarea
+          rows={2}
+          placeholder="Contoh: Silakan transfer sesuai nominal lalu kirim bukti transfer ke WhatsApp Admin agar E-Tiket segera diaktifkan."
+          value={manualForm.instructions}
+          onChange={(e) => setManualForm(prev => ({ ...prev, instructions: e.target.value }))}
+          style={{ width: '100%', marginTop: '0.25rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', fontFamily: 'inherit', boxSizing: 'border-box' }}
+        />
+      </div>
+
+      {/* Upload Gambar QRIS Toko (Opsional) */}
+      <div style={{
+        border: '1px dashed #94a3b8',
+        borderRadius: '10px',
+        padding: '0.85rem',
+        background: '#f8fafc',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '1rem',
+        flexWrap: 'wrap'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          {manualForm.qris_image_url ? (
+            <img
+              src={manualForm.qris_image_url}
+              alt="QRIS Manual"
+              style={{ width: '68px', height: '68px', objectFit: 'contain', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff' }}
+            />
+          ) : (
+            <div style={{ width: '68px', height: '68px', borderRadius: '8px', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', color: '#64748b', textAlign: 'center', padding: '4px' }}>
+              Belum ada QRIS
+            </div>
+          )}
+          <div>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>
+              GAMBAR QRIS TOKO (OPSIONAL)
+            </div>
+            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+              Jika diupload, gambar QRIS ini tampil di halaman pembayaran pelanggan pada mode manual.
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <label style={{
+            padding: '0.48rem 0.85rem',
+            borderRadius: '8px',
+            background: uploadingManualQris ? '#64748b' : '#0284c7',
+            color: '#ffffff',
+            fontSize: '0.76rem',
+            fontWeight: 700,
+            cursor: uploadingManualQris ? 'wait' : 'pointer'
+          }}>
+            {uploadingManualQris ? 'Mengupload...' : 'Upload QRIS'}
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploadingManualQris}
+              onChange={handleUploadManualQris}
+              style={{ display: 'none' }}
+            />
+          </label>
+          {manualForm.qris_image_url && (
+            <button
+              type="button"
+              onClick={() => setManualForm(prev => ({ ...prev, qris_image_url: '' }))}
+              style={{
+                padding: '0.48rem 0.75rem',
+                borderRadius: '8px',
+                border: '1px solid #fecaca',
+                background: '#fef2f2',
+                color: '#dc2626',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Hapus
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '0.25rem' }}>
+        <button
+          type="submit"
+          disabled={savingManual}
+          style={{
+            padding: '0.55rem 1.1rem',
+            borderRadius: '8px',
+            border: 'none',
+            background: '#0f766e',
+            color: '#ffffff',
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            cursor: savingManual ? 'wait' : 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem'
+          }}
+        >
+          <Save size={14} /> {savingManual ? 'Menyimpan...' : 'Simpan Pembayaran Manual'}
+        </button>
+      </div>
+    </form>
+    </>
+    )}
   </div>
 
   <div style={{

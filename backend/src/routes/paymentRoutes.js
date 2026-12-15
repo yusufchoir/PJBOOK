@@ -8,6 +8,9 @@ const { ROLES } = require('../config/constants');
 // Webhook endpoint called by payment gateway (HMAC signature / shared secret)
 router.post('/webhook', verifyPaymentWebhook, paymentController.webhook);
 
+// Status payment gateway aktif untuk tampilan metode pembayaran halaman pelanggan (aman, tanpa secret)
+router.get('/gateway-status', paymentController.getGatewayStatus);
+
 // Callback resmi dari Duitku.com (diverifikasi dengan MD5 signature Duitku)
 router.post('/duitku/callback', paymentController.duitkuCallback);
 
@@ -58,6 +61,26 @@ router.post(
   authenticate,
   requireRole(ROLES.SUPER_ADMIN),
   paymentController.testXenditConnection
+);
+
+// Pengaturan Pembayaran Manual khusus Super Admin (Bank, Rekening, QRIS statis, WhatsApp konfirmasi)
+router.get(
+  '/manual/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.getManualPaymentSettings
+);
+router.put(
+  '/manual/settings',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.updateManualPaymentSettings
+);
+router.post(
+  '/manual/upload-qris',
+  authenticate,
+  requireRole(ROLES.SUPER_ADMIN),
+  paymentController.uploadManualQris
 );
 
 // Approval pembayaran manual oleh Admin / Super Admin

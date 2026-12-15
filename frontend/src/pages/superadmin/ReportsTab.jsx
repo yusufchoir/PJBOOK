@@ -83,6 +83,162 @@ export default function ReportsTab({
     return s <= e ? { start: s, end: e } : { start: e, end: s };
   })();
 
+  const handlePrintReportPdf = () => {
+    const esc = (val) => String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const periodeLabel = getActiveFilterLabel();
+    const rowsHtml = detailedReportRows.length === 0
+      ? `<tr><td colspan="6" style="padding:20px;text-align:center;color:#64748b;">Tidak ada data transaksi pada periode ${esc(periodeLabel)}.</td></tr>`
+      : detailedReportRows.map((row) => `
+        <tr>
+          <td>
+            <div style="font-weight:700;color:#0f172a;">${esc(row.customer_name)}</div>
+            <div style="font-size:11px;color:#64748b;font-family:monospace;">${esc(row.booking_code)}</div>
+          </td>
+          <td style="white-space:nowrap;font-weight:600;">${esc(row.booking_date)}</td>
+          <td style="font-weight:600;">${esc(row.court_name)}</td>
+          <td><span class="cat-badge">${esc(row.category)}</span></td>
+          <td>
+            <div style="font-weight:600;">${esc(row.total_hours)} Jam</div>
+            <div style="font-size:11px;color:#64748b;">(${esc(row.time_range)})</div>
+          </td>
+          <td style="font-weight:700;color:#0f766e;white-space:nowrap;">Rp ${Number(row.revenue || 0).toLocaleString('id-ID')}</td>
+        </tr>
+      `).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Laporan Transaksi - ${esc(periodeLabel)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #0f2942;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f2942;
+    }
+    .header .meta {
+      font-size: 12px;
+      color: #475569;
+      font-weight: 600;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    thead tr {
+      border-bottom: 2px solid #cbd5e1;
+      background: #f8fafc;
+    }
+    th {
+      text-align: left;
+      padding: 9px 8px;
+      font-size: 11.5px;
+      color: #475569;
+      font-weight: 700;
+    }
+    td {
+      padding: 9px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+    }
+    .cat-badge {
+      display: inline-block;
+      background: #f0f9ff;
+      color: #0284c7;
+      border: 1px solid #bae6fd;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    tfoot tr {
+      border-top: 2px solid #94a3b8;
+      background: #f8fafc;
+    }
+    tfoot td {
+      border-bottom: none;
+      font-weight: 800;
+      padding: 10px 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Laporan Transaksi</h1>
+    <div class="meta">Periode: ${esc(periodeLabel)}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Nama Customer</th>
+        <th>Tanggal</th>
+        <th>Jenis Lapangan</th>
+        <th>Kategori</th>
+        <th>Total Jam Sewa</th>
+        <th>Pendapatan</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td>Total Keseluruhan (${detailedReportRows.length} Customer)</td>
+        <td colspan="3" style="color:#475569;">Periode: ${esc(periodeLabel)}</td>
+        <td>${totalFilteredHours} Jam</td>
+        <td style="color:#0f766e;font-size:13.5px;">Rp ${Number(totalFilteredRevenue || 0).toLocaleString('id-ID')}</td>
+      </tr>
+    </tfoot>
+  </table>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1000);
+    }, 100);
+  };
+
   return (
 <div style={{
   background: '#ffffff',
@@ -334,9 +490,19 @@ export default function ReportsTab({
                     cursor: 'pointer'
                   }}
                 >
-                  {[2024, 2025, 2026, 2027].map(yr => (
-                    <option key={yr} value={yr}>{yr}</option>
-                  ))}
+                  {(() => {
+                    const currentYr = new Date().getFullYear();
+                    const bookingYears = (Array.isArray(allBookings) ? allBookings : [])
+                      .map(b => parseInt(String(b?.booking_date || '').slice(0, 4), 10))
+                      .filter(y => Number.isFinite(y) && y >= 2020 && y <= 2100);
+                    const minYr = Math.min(2024, currentYr - 1, ...bookingYears, calViewYear);
+                    const maxYr = Math.max(currentYr + 5, ...bookingYears, calViewYear);
+                    const years = [];
+                    for (let y = minYr; y <= maxYr; y++) years.push(y);
+                    return years.map(yr => (
+                      <option key={yr} value={yr}>{yr}</option>
+                    ));
+                  })()}
                 </select>
               </div>
 
@@ -628,7 +794,8 @@ export default function ReportsTab({
         <Download size={14} /> Ekspor CSV / Excel
       </button>
       <button
-        onClick={() => window.print()}
+        type="button"
+        onClick={handlePrintReportPdf}
         style={{
           padding: '0.45rem 0.9rem',
           borderRadius: '8px',

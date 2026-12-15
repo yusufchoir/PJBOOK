@@ -383,9 +383,19 @@ export default function DashboardOverviewTab({
                       cursor: 'pointer'
                     }}
                   >
-                    {[2024, 2025, 2026, 2027].map(yr => (
-                      <option key={yr} value={yr}>{yr}</option>
-                    ))}
+                    {(() => {
+                      const currentYr = new Date().getFullYear();
+                      const bookingYears = (Array.isArray(allBookings) ? allBookings : [])
+                        .map(b => parseInt(String(b?.booking_date || '').slice(0, 4), 10))
+                        .filter(y => Number.isFinite(y) && y >= 2020 && y <= 2100);
+                      const minYr = Math.min(2024, currentYr - 1, ...bookingYears, schedCalYear);
+                      const maxYr = Math.max(currentYr + 5, ...bookingYears, schedCalYear);
+                      const years = [];
+                      for (let y = minYr; y <= maxYr; y++) years.push(y);
+                      return years.map(yr => (
+                        <option key={yr} value={yr}>{yr}</option>
+                      ));
+                    })()}
                   </select>
                 </div>
 

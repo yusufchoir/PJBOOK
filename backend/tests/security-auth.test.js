@@ -150,4 +150,72 @@ describe('Security, Auth & RBAC', () => {
       }
     }
   });
+
+  it('allows authenticated customer to update WhatsApp phone, home address, and password via PUT /api/auth/profile', async () => {
+    const email = `profile_${Date.now()}@example.com`;
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Pelanggan Setting',
+        email,
+        password: 'password123',
+        phone: '0811111111'
+      })
+    });
+    assert.equal(regRes.status, 201);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'password123' })
+    });
+    const { token } = await loginRes.json();
+
+    // Wrong current password -> 400
+    const badPassRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        phone: '0822222222',
+        address: 'Jl. Merdeka No. 10, Jakarta',
+        current_password: 'wrongpassword',
+        new_password: 'newpassword123'
+      })
+    });
+    assert.equal(badPassRes.status, 400);
+
+    // Valid update (phone + address + password) -> 200
+    const okRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        phone: '0822222222',
+        address: 'Jl. Merdeka No. 10, Jakarta',
+        current_password: 'password123',
+        new_password: 'newpassword123'
+      })
+    });
+    assert.equal(okRes.status, 200);
+    const okBody = await okRes.json();
+    assert.equal(okBody.success, true);
+    assert.equal(okBody.user.phone, '0822222222');
+    assert.equal(okBody.user.address, 'Jl. Merdeka No. 10, Jakarta');
+
+    // Login with new password succeeds
+    const reloginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'newpassword123' })
+    });
+    assert.equal(reloginRes.status, 200);
+    const reloginBody = await reloginRes.json();
+    assert.equal(reloginBody.user.address, 'Jl. Merdeka No. 10, Jakarta');
+  });
 });

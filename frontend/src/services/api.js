@@ -83,6 +83,15 @@ export const api = {
     return res.json();
   },
 
+  async updateProfile(data) {
+    const res = await fetch(`${API_BASE}/auth/profile`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
   // COURTS
   async getCourts(category) {
     const url = category && category !== 'All' 
@@ -175,6 +184,11 @@ export const api = {
   },
 
   // PAYMENTS
+  async getPaymentGatewayStatus() {
+    const res = await fetch(`${API_BASE}/payments/gateway-status`);
+    return res.json();
+  },
+
   async getPaymentStatus(paymentId) {
     const res = await fetch(`${API_BASE}/payments/${paymentId}`, {
       headers: getAuthHeaders()
@@ -242,6 +256,31 @@ export const api = {
     const res = await fetch(`${API_BASE}/payments/xendit/test`, {
       method: 'POST',
       headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async getManualPaymentSettings() {
+    const res = await fetch(`${API_BASE}/payments/manual/settings`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async updateManualPaymentSettings(data) {
+    const res = await fetch(`${API_BASE}/payments/manual/settings`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async uploadManualQrisImage(dataUrl) {
+    const res = await fetch(`${API_BASE}/payments/manual/upload-qris`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ dataUrl })
     });
     return res.json();
   },

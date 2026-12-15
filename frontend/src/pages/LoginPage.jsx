@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, LogIn, UserPlus, Mail, Lock, User, Phone, Sparkles, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, LogIn, UserPlus, Mail, Lock, User, Phone, Sparkles, CheckCircle2, Eye, EyeOff, BookOpen } from 'lucide-react';
+import ManualBookModal from '../components/ManualBookModal';
 
 export default function LoginPage({ onSuccess }) {
   const { login, register, loginWithGoogle } = useAuth();
@@ -23,6 +24,7 @@ export default function LoginPage({ onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [manualBookOpen, setManualBookOpen] = useState(false);
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -493,7 +495,34 @@ export default function LoginPage({ onSuccess }) {
           </form>
         )}
 
+        {/* Tombol Manual Book / Panduan Cara Order */}
+        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '0.85rem', marginTop: '0.15rem' }}>
+          <button
+            type="button"
+            onClick={() => setManualBookOpen(true)}
+            style={{
+              width: '100%',
+              padding: '0.68rem 1rem',
+              borderRadius: '10px',
+              border: '1px solid #bfdbfe',
+              background: '#eff6ff',
+              color: '#1e40af',
+              fontWeight: 700,
+              fontSize: '0.84rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.5rem'
+            }}
+          >
+            <BookOpen size={16} />
+            <span>Manual Book — Panduan Cara Order</span>
+          </button>
+        </div>
+
       </div>
+      <ManualBookModal open={manualBookOpen} onClose={() => setManualBookOpen(false)} />
     </div>
   );
 }
