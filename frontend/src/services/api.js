@@ -67,11 +67,32 @@ export const api = {
     return res.json();
   },
 
-  async loginWithGoogle({ email, name, phone }) {
+  async loginWithGoogle(payload) {
     const res = await fetch(`${API_BASE}/auth/google`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, name, phone })
+      body: JSON.stringify(payload)
+    });
+    return res.json();
+  },
+
+  async getGoogleConfig() {
+    const res = await fetch(`${API_BASE}/auth/google-config`);
+    return res.json();
+  },
+
+  async getGoogleSettings() {
+    const res = await fetch(`${API_BASE}/auth/google-settings`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async updateGoogleSettings(data) {
+    const res = await fetch(`${API_BASE}/auth/google-settings`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
     });
     return res.json();
   },

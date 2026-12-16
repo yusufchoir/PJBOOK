@@ -88,8 +88,8 @@ export function AuthProvider({ children }) {
     return res;
   };
 
-  const loginWithGoogle = async ({ email, name, phone }) => {
-    const res = await api.loginWithGoogle({ email, name, phone });
+  const loginWithGoogle = async (payload) => {
+    const res = await api.loginWithGoogle(payload);
     return saveSession(res);
   };
 

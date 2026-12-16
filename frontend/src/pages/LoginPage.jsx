@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { ShieldCheck, LogIn, UserPlus, Mail, Lock, User, Phone, Sparkles, CheckCircle2, Eye, EyeOff, BookOpen, MapPin, ExternalLink } from 'lucide-react';
 import ManualBookModal from '../components/ManualBookModal';
 
 export default function LoginPage({ onSuccess }) {
   const { login, register, loginWithGoogle } = useAuth();
 
-  // Mode: 'LOGIN' | 'REGISTER' | 'GOOGLE'
+  // Mode: 'LOGIN' | 'REGISTER'
   const [authMode, setAuthMode] = useState('LOGIN');
 
   // Form states
@@ -16,15 +17,25 @@ export default function LoginPage({ onSuccess }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(true);
 
-  // Google Modal / Picker state
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [googleName, setGoogleName] = useState('');
-  const [googlePhone, setGooglePhone] = useState('081299887766');
+  // Google OAuth 2.0 Client ID from backend config
+  const [googleClientId, setGoogleClientId] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [manualBookOpen, setManualBookOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.getGoogleConfig()
+      .then((res) => {
+        if (active && res?.success && res.data?.configured && res.data?.client_id) {
+          setGoogleClientId(res.data.client_id);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -68,41 +79,56 @@ export default function LoginPage({ onSuccess }) {
     }
   };
 
-  const handleGoogleAccountSelect = async (selectedEmail, selectedName, selectedPhone = '081299887766') => {
-    setLoading(true);
+  const handleGoogleSignIn = () => {
     setErrorMsg('');
-    try {
-      const res = await loginWithGoogle({
-        email: selectedEmail,
-        name: selectedName,
-        phone: selectedPhone
-      });
-      if (res.success) {
-        if (onSuccess) onSuccess(res.user);
-      } else {
-        setErrorMsg(res.message || 'Gagal masuk dengan Google.');
-      }
-    } catch (err) {
-      setErrorMsg('Gagal menghubungi server Google Auth.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    setSuccessMsg('');
 
-  const handleQuickDemo = async (demoEmail) => {
-    setLoading(true);
-    setErrorMsg('');
+    if (!googleClientId) {
+      setErrorMsg('Login Google belum dikonfigurasi. Super Admin dapat mengisi Google OAuth Client ID di menu Pengaturan.');
+      return;
+    }
+
+    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+      setErrorMsg('Layanan Google Sign-In sedang dimuat. Pastikan koneksi internet aktif lalu coba klik lagi.');
+      return;
+    }
+
     try {
-      const res = await login(demoEmail, 'admin123');
-      if (res.success && onSuccess) {
-        onSuccess(res.user);
-      } else if (!res.success) {
-        setErrorMsg(res.message);
-      }
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'openid email profile',
+        prompt: 'select_account',
+        callback: async (tokenResponse) => {
+          if (tokenResponse?.error) {
+            if (tokenResponse.error !== 'access_denied') {
+              setErrorMsg(`Login Google dibatalkan atau gagal (${tokenResponse.error}).`);
+            }
+            return;
+          }
+          if (!tokenResponse?.access_token) {
+            setErrorMsg('Token Google tidak diterima. Silakan coba lagi.');
+            return;
+          }
+          setLoading(true);
+          setErrorMsg('');
+          try {
+            const res = await loginWithGoogle({ access_token: tokenResponse.access_token });
+            if (res.success) {
+              if (onSuccess) onSuccess(res.user);
+            } else {
+              setErrorMsg(res.message || 'Gagal masuk dengan akun Google.');
+            }
+          } catch (err) {
+            setErrorMsg('Gagal menghubungi server untuk verifikasi akun Google.');
+          } finally {
+            setLoading(false);
+          }
+        }
+      });
+
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
     } catch (err) {
-      setErrorMsg('Gagal terhubung ke server.');
-    } finally {
-      setLoading(false);
+      setErrorMsg('Gagal membuka jendela pemilih akun Google.');
     }
   };
 
@@ -195,10 +221,11 @@ export default function LoginPage({ onSuccess }) {
           </button>
         </div>
 
-        {/* 5. OPSI LOGIN GOOGLE */}
+        {/* 5. OPSI LOGIN GOOGLE RESMI (GOOGLE ACCOUNT CHOOSER) */}
         <button
           type="button"
-          onClick={() => setAuthMode(authMode === 'GOOGLE' ? 'LOGIN' : 'GOOGLE')}
+          disabled={loading}
+          onClick={handleGoogleSignIn}
           style={{
             width: '100%',
             padding: '0.75rem 1rem',
@@ -208,7 +235,7 @@ export default function LoginPage({ onSuccess }) {
             color: '#0f172a',
             fontWeight: 600,
             fontSize: '0.88rem',
-            cursor: 'pointer',
+            cursor: loading ? 'wait' : 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -253,103 +280,7 @@ export default function LoginPage({ onSuccess }) {
           </div>
         )}
 
-        {/* PANEL 1: GOOGLE SIGN-IN ACCOUNT PICKER */}
-        {authMode === 'GOOGLE' && (
-          <div style={{
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            borderRadius: '14px',
-            padding: '1.1rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.85rem'
-          }}>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f2942' }}>
-              Pilih Akun Google untuk Masuk ke Booking:
-            </div>
-
-            {/* Instant Google Accounts */}
-            {[
-              { name: 'Tomi Saputra', email: 'tomi.saputra@gmail.com', phone: '081299887766' },
-              { name: 'Budi Santoso', email: 'budi@gmail.com', phone: '08135551234' }
-            ].map(acc => (
-              <div
-                key={acc.email}
-                onClick={() => handleGoogleAccountSelect(acc.email, acc.name, acc.phone)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.65rem 0.85rem',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '10px',
-                  cursor: 'pointer'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                  <div style={{
-                    width: '34px',
-                    height: '34px',
-                    borderRadius: '50%',
-                    background: '#0f2942',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 800,
-                    fontSize: '0.85rem'
-                  }}>
-                    {acc.name.charAt(0)}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{acc.name}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>{acc.email}</div>
-                  </div>
-                </div>
-                <span className="badge badge-info" style={{ fontSize: '0.65rem' }}>Pilih ➔</span>
-              </div>
-            ))}
-
-            {/* Custom Gmail Input */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!googleEmail) return;
-                handleGoogleAccountSelect(
-                  googleEmail,
-                  googleName || googleEmail.split('@')[0],
-                  googlePhone
-                );
-              }}
-              style={{ borderTop: '1px solid #e2e8f0', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
-            >
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Atau ketik alamat Email Google Anda sendiri:
-              </div>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Nama Anda (contoh: Andi Pratama)"
-                value={googleName}
-                onChange={(e) => setGoogleName(e.target.value)}
-              />
-              <input
-                type="email"
-                required
-                className="form-input"
-                placeholder="nama.anda@gmail.com"
-                value={googleEmail}
-                onChange={(e) => setGoogleEmail(e.target.value)}
-              />
-              <button type="submit" disabled={loading} className="btn btn-primary btn-sm">
-                {loading ? 'Memproses...' : 'Masuk dengan Email Google Ini'}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* PANEL 2: LOGIN EMAIL & PASSWORD */}
+        {/* PANEL 1: LOGIN EMAIL & PASSWORD */}
         {authMode === 'LOGIN' && (
           <form onSubmit={handleLoginSubmit}>
             <div className="form-group">

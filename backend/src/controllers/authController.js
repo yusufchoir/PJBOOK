@@ -113,49 +113,180 @@ class AuthController {
   }
 
   /**
-   * 3. Login / Registrasi Otomatis via Akun Google (Simulasi Demo)
+   * Ambil GOOGLE_CLIENT_ID aktif (prioritas: DB settings -> env GOOGLE_CLIENT_ID)
+   */
+  async resolveGoogleClientId() {
+    try {
+      if (db.settings && typeof db.settings.get === 'function') {
+        const saved = await db.settings.get('google_oauth_config');
+        if (saved && typeof saved === 'object' && saved.client_id) {
+          return {
+            client_id: String(saved.client_id).trim(),
+            enabled: saved.enabled !== undefined ? Boolean(saved.enabled) : true,
+            source: 'database'
+          };
+        }
+      }
+    } catch (_) {}
+    const envClientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+    return {
+      client_id: envClientId,
+      enabled: Boolean(envClientId),
+      source: envClientId ? 'env' : 'none'
+    };
+  }
+
+  /**
+   * 3a. Public Google OAuth Config (hanya Client ID, aman untuk frontend)
+   */
+  async getGoogleConfig(req, res, next) {
+    try {
+      const cfg = await authController.resolveGoogleClientId();
+      res.json({
+        success: true,
+        data: {
+          configured: Boolean(cfg.enabled && cfg.client_id),
+          client_id: cfg.enabled ? cfg.client_id : ''
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * 3b. Super Admin: Ambil Pengaturan Google OAuth
+   */
+  async getGoogleSettings(req, res, next) {
+    try {
+      const cfg = await authController.resolveGoogleClientId();
+      res.json({
+        success: true,
+        data: {
+          configured: Boolean(cfg.enabled && cfg.client_id),
+          enabled: cfg.enabled,
+          client_id: cfg.client_id,
+          source: cfg.source
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * 3c. Super Admin: Simpan Pengaturan Google OAuth
+   */
+  async updateGoogleSettings(req, res, next) {
+    try {
+      const client_id = String(req.body?.client_id || '').trim();
+      const enabled = req.body?.enabled !== undefined ? Boolean(req.body.enabled) : Boolean(client_id);
+      if (db.settings && typeof db.settings.set === 'function') {
+        await db.settings.set('google_oauth_config', { client_id, enabled });
+      }
+      res.json({
+        success: true,
+        message: 'Konfigurasi Google OAuth berhasil disimpan.',
+        data: {
+          configured: Boolean(enabled && client_id),
+          enabled,
+          client_id,
+          source: 'database'
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * 3. Login / Registrasi Otomatis via Akun Google Resmi (Google OAuth 2.0 / GIS)
    */
   async googleLogin(req, res, next) {
     try {
-      if (!isDemoModeEnabled()) {
-        return res.status(403).json({
-          success: false,
-          message: 'Login Google simulasi dinonaktifkan pada mode produksi.'
-        });
-      }
+      const { access_token, credential } = req.body || {};
 
-      const { email, name, phone } = req.body;
-
-      if (!email) {
+      if (!access_token && !credential) {
         return res.status(400).json({
           success: false,
-          message: 'Email akun Google wajib disertakan.'
+          message: 'Token autentikasi Google tidak ditemukan. Silakan pilih akun Google melalui popup resmi.'
         });
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      let user = await db.users.findByEmail(cleanEmail);
+      const cfg = await authController.resolveGoogleClientId();
+      let googleEmail = '';
+      let googleName = '';
+
+      if (access_token) {
+        // Verifikasi access_token langsung ke Google OAuth2 UserInfo API
+        const gRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${access_token}` },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!gRes.ok) {
+          return res.status(401).json({
+            success: false,
+            message: 'Sesi Google tidak valid atau sudah kedaluwarsa. Silakan coba login ulang.'
+          });
+        }
+        const profile = await gRes.json();
+        if (!profile.email || profile.email_verified === false) {
+          return res.status(401).json({
+            success: false,
+            message: 'Email akun Google belum terverifikasi.'
+          });
+        }
+        googleEmail = String(profile.email).trim().toLowerCase();
+        googleName = String(profile.name || profile.given_name || '').trim();
+      } else if (credential) {
+        // Verifikasi ID token (JWT) via Google TokenInfo endpoint
+        const tRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, {
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!tRes.ok) {
+          return res.status(401).json({
+            success: false,
+            message: 'Token Google tidak valid. Silakan coba login ulang.'
+          });
+        }
+        const info = await tRes.json();
+        if (cfg.client_id && info.aud && info.aud !== cfg.client_id) {
+          return res.status(401).json({
+            success: false,
+            message: 'Google Client ID tidak cocok dengan konfigurasi server.'
+          });
+        }
+        if (!info.email || info.email_verified === 'false') {
+          return res.status(401).json({
+            success: false,
+            message: 'Email akun Google belum terverifikasi.'
+          });
+        }
+        googleEmail = String(info.email).trim().toLowerCase();
+        googleName = String(info.name || info.given_name || '').trim();
+      }
+
+      let user = await db.users.findByEmail(googleEmail);
 
       if (user && user.role !== ROLES.CUSTOMER) {
         return res.status(403).json({
           success: false,
-          message: 'Akun staff/admin tidak dapat masuk melalui login Google simulasi.'
+          message: 'Akun staff/admin tidak dapat masuk melalui login Google pelanggan.'
         });
       }
 
       // Jika akun Google belum ada di database, otomatis buatkan akun CUSTOMER baru
       if (!user) {
-        const displayName = name
-          ? name.trim()
-          : cleanEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        const displayName = googleName
+          || googleEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
 
-        const randomHash = await bcrypt.hash(`google_oauth_${Date.now()}`, 10);
+        const randomHash = await bcrypt.hash(`google_oauth_${Date.now()}_${Math.random()}`, 10);
         user = await db.users.create({
           name: displayName,
-          email: cleanEmail,
+          email: googleEmail,
           password_hash: randomHash,
           role: 'CUSTOMER',
-          phone: phone || '081299887766'
+          phone: ''
         });
       }
 
@@ -175,7 +306,7 @@ class AuthController {
           name: user.name,
           email: user.email,
           role: user.role,
-          phone: user.phone || '081299887766',
+          phone: user.phone || '',
           address: user.address || ''
         }
       });
@@ -269,4 +400,5 @@ class AuthController {
   }
 }
 
-module.exports = new AuthController();
+const authController = new AuthController();
+module.exports = authController;

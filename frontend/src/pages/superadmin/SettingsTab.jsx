@@ -103,16 +103,26 @@ export default function SettingsTab({
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailMsg, setEmailMsg] = useState(null);
 
+  const [googleClientIdInput, setGoogleClientIdInput] = useState('');
+  const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState(false);
+  const [savingGoogleOAuth, setSavingGoogleOAuth] = useState(false);
+  const [googleOAuthMsg, setGoogleOAuthMsg] = useState(null);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [dRes, xRes, mRes, eRes] = await Promise.all([
+        const [dRes, xRes, mRes, eRes, gRes] = await Promise.all([
           api.getDuitkuSettings().catch(() => null),
           api.getXenditSettings().catch(() => null),
           api.getManualPaymentSettings().catch(() => null),
-          api.getEmailSettings().catch(() => null)
+          api.getEmailSettings().catch(() => null),
+          api.getGoogleSettings().catch(() => null)
         ]);
+        if (active && gRes?.success && gRes.data) {
+          setGoogleClientIdInput(gRes.data.client_id || '');
+          setGoogleOAuthConfigured(Boolean(gRes.data.configured));
+        }
         if (active && eRes?.success && eRes.data) {
           const e = eRes.data;
           setEmailForm({
@@ -418,6 +428,28 @@ export default function SettingsTab({
       setEmailMsg({ type: 'error', text: 'Gagal terhubung ke server.' });
     } finally {
       setTestingEmail(false);
+    }
+  };
+
+  const handleSaveGoogleOAuth = async (e) => {
+    e.preventDefault();
+    setSavingGoogleOAuth(true);
+    setGoogleOAuthMsg(null);
+    try {
+      const res = await api.updateGoogleSettings({
+        client_id: googleClientIdInput.trim(),
+        enabled: Boolean(googleClientIdInput.trim())
+      });
+      if (res?.success && res.data) {
+        setGoogleOAuthConfigured(Boolean(res.data.configured));
+        setGoogleOAuthMsg({ type: 'success', text: res.message || 'Google OAuth Client ID berhasil disimpan.' });
+      } else {
+        setGoogleOAuthMsg({ type: 'error', text: res?.message || 'Gagal menyimpan Google OAuth Client ID.' });
+      }
+    } catch (err) {
+      setGoogleOAuthMsg({ type: 'error', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSavingGoogleOAuth(false);
     }
   };
 
@@ -1241,6 +1273,83 @@ export default function SettingsTab({
         <Send size={14} /> {testingEmail ? 'Mengirim...' : 'Kirim Email Uji Coba (15 Menit)'}
       </button>
     </div>
+  </div>
+
+  {/* PENGATURAN GOOGLE OAUTH 2.0 (LOGIN DENGAN AKUN GOOGLE BROWSER) */}
+  <div style={{
+    background: '#ffffff',
+    borderRadius: '16px',
+    padding: '1.5rem',
+    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
+  }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
+      <div>
+        <h2 style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+          Login dengan Akun Google (Google OAuth 2.0)
+        </h2>
+        <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0.3rem 0 0' }}>
+          Masukkan <strong>Google OAuth Client ID</strong> dari Google Cloud Console agar pelanggan dapat memilih akun Google asli yang terdaftar di browser saat login. Pastikan <code>{defaultOrigin}</code> ditambahkan pada <em>Authorized JavaScript origins</em>.
+        </p>
+      </div>
+      <span style={{
+        padding: '0.3rem 0.75rem',
+        borderRadius: '999px',
+        fontSize: '0.74rem',
+        fontWeight: 700,
+        background: googleOAuthConfigured ? '#ecfdf5' : '#fffbeb',
+        color: googleOAuthConfigured ? '#047857' : '#b45309',
+        border: `1px solid ${googleOAuthConfigured ? '#a7f3d0' : '#fde68a'}`
+      }}>
+        {googleOAuthConfigured ? '● AKTIF' : '○ BELUM DIATUR'}
+      </span>
+    </div>
+
+    {googleOAuthMsg && (
+      <div style={{
+        marginBottom: '0.85rem',
+        padding: '0.7rem 1rem',
+        borderRadius: '10px',
+        fontSize: '0.82rem',
+        fontWeight: 600,
+        background: googleOAuthMsg.type === 'success' ? '#ecfdf5' : '#fef2f2',
+        color: googleOAuthMsg.type === 'success' ? '#047857' : '#b91c1c',
+        border: `1px solid ${googleOAuthMsg.type === 'success' ? '#a7f3d0' : '#fecaca'}`
+      }}>
+        {googleOAuthMsg.text}
+      </div>
+    )}
+
+    <form onSubmit={handleSaveGoogleOAuth} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.85rem', alignItems: 'end' }}>
+      <div>
+        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>GOOGLE OAUTH CLIENT ID</label>
+        <input
+          type="text"
+          value={googleClientIdInput}
+          onChange={(e) => setGoogleClientIdInput(e.target.value)}
+          placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+          style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={savingGoogleOAuth}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+          padding: '0.62rem 1.15rem',
+          borderRadius: '8px',
+          border: 'none',
+          background: '#0f2942',
+          color: '#ffffff',
+          fontWeight: 700,
+          fontSize: '0.84rem',
+          cursor: 'pointer'
+        }}
+      >
+        <Save size={14} /> {savingGoogleOAuth ? 'Menyimpan...' : 'Simpan Client ID'}
+      </button>
+    </form>
   </div>
 
   <div style={{
