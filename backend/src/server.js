@@ -5,6 +5,7 @@ const db = require('./db');
 const app = require('./app');
 const hikvisionService = require('./services/hikvisionService');
 const reminderService = require('./services/reminderService');
+const emailService = require('./services/emailService');
 const duitkuService = require('./services/duitkuService');
 const xenditService = require('./services/xenditService');
 const paymentService = require('./services/paymentService');
@@ -28,6 +29,7 @@ async function start() {
     await duitkuService.loadFromDb(db);
     await xenditService.loadFromDb(db);
     await paymentService.loadProviderFromDb(db);
+    await emailService.loadFromDb(db);
 
     customerServer.listen(CUSTOMER_PORT, () => {
       console.log(`\n==================================================================`);
@@ -42,7 +44,7 @@ async function start() {
       console.log(`👔 Portal Admin Kasir      : http://localhost:${CUSTOMER_PORT}/admin`);
       console.log(`👑 Portal Super Admin      : http://localhost:${CUSTOMER_PORT}/superadmin`);
       console.log(`🚪 Hardware Hikvision Fisik : ${process.env.HIKVISION_IP || 'belum dikonfigurasi'} (Model: DS-K1T342MFX)`);
-      console.log(`📧 Email Alarm 15 Menit     : ${process.env.SMTP_USER ? `AKTIF (${process.env.SMTP_USER})` : 'MODE SIMULASI LOG (isi SMTP_USER & SMTP_PASS di .env)'}`);
+      console.log(`📧 Email Alarm 15 Menit     : ${emailService.isConfigured() ? `AKTIF (${emailService.getConfig().smtp_user})` : 'MODE SIMULASI LOG (atur di Super Admin -> Pengaturan atau .env)'}`);
       console.log(`💳 Payment Gateway Aktif    : ${paymentService.getActiveProvider()} | Duitku: ${duitkuService.isConfigured() ? `AKTIF (${duitkuService.getConfig().env.toUpperCase()})` : 'NONAKTIF'} | Xendit: ${xenditService.isConfigured() ? `AKTIF (${xenditService.getConfig().env.toUpperCase()})` : 'NONAKTIF'}`);
       if (process.env.NODE_ENV !== 'production') {
         console.log(`------------------------------------------------------------------`);

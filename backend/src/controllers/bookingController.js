@@ -160,6 +160,7 @@ class BookingController {
       const {
         customer_name,
         customer_phone,
+        customer_email,
         telegram_chat_id,
         court_id,
         booking_date,
@@ -196,6 +197,7 @@ class BookingController {
       const booking = await db.bookings.create({
         customer_name,
         customer_phone: customer_phone || '+62800000000',
+        customer_email: customer_email ? String(customer_email).trim() : '',
         court_id,
         court_name: court.name,
         booking_date,

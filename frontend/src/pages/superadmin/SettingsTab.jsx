@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, CreditCard, Save, Wifi, Copy, Check } from 'lucide-react';
+import { Plus, CreditCard, Save, Wifi, Copy, Check, Mail, Send } from 'lucide-react';
 import { api } from '../../services/api';
 
 const DUITKU_CHANNELS = [
@@ -83,15 +83,54 @@ export default function SettingsTab({
   const [uploadingManualQris, setUploadingManualQris] = useState(false);
   const [manualMsg, setManualMsg] = useState(null);
 
+  const [emailForm, setEmailForm] = useState({
+    enabled: true,
+    smtp_host: 'smtp.gmail.com',
+    smtp_port: 587,
+    smtp_secure: false,
+    smtp_user: '',
+    smtp_pass: '',
+    smtp_from: ''
+  });
+  const [emailMeta, setEmailMeta] = useState({
+    configured: false,
+    has_pass: false,
+    pass_masked: '',
+    source: 'none'
+  });
+  const [testEmailTarget, setTestEmailTarget] = useState(user?.email || '');
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [emailMsg, setEmailMsg] = useState(null);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [dRes, xRes, mRes] = await Promise.all([
+        const [dRes, xRes, mRes, eRes] = await Promise.all([
           api.getDuitkuSettings().catch(() => null),
           api.getXenditSettings().catch(() => null),
-          api.getManualPaymentSettings().catch(() => null)
+          api.getManualPaymentSettings().catch(() => null),
+          api.getEmailSettings().catch(() => null)
         ]);
+        if (active && eRes?.success && eRes.data) {
+          const e = eRes.data;
+          setEmailForm({
+            enabled: e.enabled !== undefined ? Boolean(e.enabled) : true,
+            smtp_host: e.smtp_host || 'smtp.gmail.com',
+            smtp_port: Number(e.smtp_port || 587),
+            smtp_secure: Boolean(e.smtp_secure),
+            smtp_user: e.smtp_user || '',
+            smtp_pass: '',
+            smtp_from: e.smtp_from || ''
+          });
+          setEmailMeta({
+            configured: Boolean(e.configured),
+            has_pass: Boolean(e.has_pass),
+            pass_masked: e.pass_masked || '',
+            source: e.source || 'none'
+          });
+        }
         if (active && dRes?.success && dRes.data) {
           const d = dRes.data;
           if (d.provider_preference) setProviderPref(d.provider_preference);
@@ -330,6 +369,55 @@ export default function SettingsTab({
     } finally {
       setUploadingManualQris(false);
       e.target.value = '';
+    }
+  };
+
+  const handleSaveEmailSettings = async (e) => {
+    e.preventDefault();
+    setSavingEmail(true);
+    setEmailMsg(null);
+    try {
+      const res = await api.updateEmailSettings({
+        ...emailForm,
+        smtp_port: Number(emailForm.smtp_port || 587)
+      });
+      if (res?.success && res.data) {
+        setEmailMeta({
+          configured: Boolean(res.data.configured),
+          has_pass: Boolean(res.data.has_pass),
+          pass_masked: res.data.pass_masked || '',
+          source: res.data.source || 'database'
+        });
+        setEmailForm(prev => ({ ...prev, smtp_pass: '' }));
+        setEmailMsg({ type: 'success', text: res.message || 'Konfigurasi Email SMTP berhasil disimpan.' });
+      } else {
+        setEmailMsg({ type: 'error', text: res?.message || 'Gagal menyimpan konfigurasi Email SMTP.' });
+      }
+    } catch (err) {
+      setEmailMsg({ type: 'error', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!testEmailTarget || !testEmailTarget.includes('@')) {
+      setEmailMsg({ type: 'error', text: 'Masukkan alamat email tujuan uji coba yang valid.' });
+      return;
+    }
+    setTestingEmail(true);
+    setEmailMsg(null);
+    try {
+      const res = await api.sendTestReminderEmail(testEmailTarget);
+      if (res?.success) {
+        setEmailMsg({ type: 'success', text: res.message || `Email uji coba terkirim ke ${testEmailTarget}.` });
+      } else {
+        setEmailMsg({ type: 'error', text: res?.message || 'Gagal mengirim email uji coba.' });
+      }
+    } catch (err) {
+      setEmailMsg({ type: 'error', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -995,6 +1083,164 @@ export default function SettingsTab({
     </form>
     </>
     )}
+  </div>
+
+  {/* PENGATURAN NOTIFIKASI EMAIL PENGINGAT 15 MENIT RUANG MEETING */}
+  <div style={{
+    background: '#ffffff',
+    borderRadius: '16px',
+    padding: '1.5rem',
+    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
+  }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+      <div>
+        <h2 style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Mail size={18} color="#0284c7" />
+          Notifikasi Email Otomatis (Pengingat 15 Menit Ruang Meeting)
+        </h2>
+        <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0.3rem 0 0' }}>
+          Sistem otomatis mengecek setiap menit dan mengirim email ke alamat email pelanggan yang terdaftar saat booking ketika penggunaan ruang meeting akan berakhir dalam 15 menit lagi.
+        </p>
+      </div>
+      <span style={{
+        padding: '0.3rem 0.75rem',
+        borderRadius: '999px',
+        fontSize: '0.74rem',
+        fontWeight: 700,
+        background: emailMeta.configured ? '#ecfdf5' : '#fffbeb',
+        color: emailMeta.configured ? '#047857' : '#b45309',
+        border: `1px solid ${emailMeta.configured ? '#a7f3d0' : '#fde68a'}`
+      }}>
+        {emailMeta.configured ? '● SMTP AKTIF (LIVE)' : '○ MODE SIMULASI LOG (SMTP Belum Diatur)'}
+      </span>
+    </div>
+
+    {emailMsg && (
+      <div style={{
+        marginBottom: '1rem',
+        padding: '0.75rem 1rem',
+        borderRadius: '10px',
+        fontSize: '0.82rem',
+        fontWeight: 600,
+        background: emailMsg.type === 'success' ? '#ecfdf5' : '#fef2f2',
+        color: emailMsg.type === 'success' ? '#047857' : '#b91c1c',
+        border: `1px solid ${emailMsg.type === 'success' ? '#a7f3d0' : '#fecaca'}`
+      }}>
+        {emailMsg.text}
+      </div>
+    )}
+
+    <form onSubmit={handleSaveEmailSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>SMTP HOST</label>
+          <input
+            type="text"
+            required
+            value={emailForm.smtp_host}
+            onChange={(e) => setEmailForm(prev => ({ ...prev, smtp_host: e.target.value }))}
+            placeholder="smtp.gmail.com"
+            style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>SMTP PORT</label>
+          <input
+            type="number"
+            required
+            value={emailForm.smtp_port}
+            onChange={(e) => setEmailForm(prev => ({ ...prev, smtp_port: Number(e.target.value) }))}
+            placeholder="587"
+            style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>EMAIL PENGIRIM (SMTP USER)</label>
+          <input
+            type="email"
+            required
+            value={emailForm.smtp_user}
+            onChange={(e) => setEmailForm(prev => ({ ...prev, smtp_user: e.target.value }))}
+            placeholder="notifikasi@gmail.com"
+            style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+          />
+        </div>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
+            APP PASSWORD SMTP {emailMeta.has_pass ? `(Tersimpan: ${emailMeta.pass_masked})` : ''}
+          </label>
+          <input
+            type="password"
+            value={emailForm.smtp_pass}
+            onChange={(e) => setEmailForm(prev => ({ ...prev, smtp_pass: e.target.value }))}
+            placeholder={emailMeta.has_pass ? 'Kosongkan jika tidak diubah' : '16 digit App Password Gmail'}
+            style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+          />
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.85rem', alignItems: 'end' }}>
+        <div>
+          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>NAMA &amp; ALAMAT PENGIRIM (OPSIONAL)</label>
+          <input
+            type="text"
+            value={emailForm.smtp_from}
+            onChange={(e) => setEmailForm(prev => ({ ...prev, smtp_from: e.target.value }))}
+            placeholder="PJBOOKING Patra Jasa <notifikasi@gmail.com>"
+            style={{ width: '100%', marginTop: '0.3rem', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={savingEmail}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            padding: '0.62rem 1.15rem',
+            borderRadius: '8px',
+            border: 'none',
+            background: '#0f2942',
+            color: '#ffffff',
+            fontWeight: 700,
+            fontSize: '0.84rem',
+            cursor: 'pointer'
+          }}
+        >
+          <Save size={14} /> {savingEmail ? 'Menyimpan...' : 'Simpan SMTP'}
+        </button>
+      </div>
+    </form>
+
+    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
+      <input
+        type="email"
+        value={testEmailTarget}
+        onChange={(e) => setTestEmailTarget(e.target.value)}
+        placeholder="Email tujuan uji coba (contoh: pelanggan@gmail.com)"
+        style={{ flex: '1 1 240px', padding: '0.58rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.84rem' }}
+      />
+      <button
+        type="button"
+        onClick={handleSendTestEmail}
+        disabled={testingEmail}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+          padding: '0.58rem 1rem',
+          borderRadius: '8px',
+          border: '1px solid #0284c7',
+          background: '#f0f9ff',
+          color: '#0369a1',
+          fontWeight: 700,
+          fontSize: '0.82rem',
+          cursor: 'pointer'
+        }}
+      >
+        <Send size={14} /> {testingEmail ? 'Mengirim...' : 'Kirim Email Uji Coba (15 Menit)'}
+      </button>
+    </div>
   </div>
 
   <div style={{

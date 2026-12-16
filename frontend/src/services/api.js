@@ -285,6 +285,40 @@ export const api = {
     return res.json();
   },
 
+  // EMAIL NOTIFICATION SETTINGS (PENGINGAT 15 MENIT RUANG MEETING)
+  async getEmailSettings() {
+    const res = await fetch(`${API_BASE}/notifications/email-settings`, {
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
+  async updateEmailSettings(data) {
+    const res = await fetch(`${API_BASE}/notifications/email-settings`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async sendTestReminderEmail(to) {
+    const res = await fetch(`${API_BASE}/notifications/email-settings/test`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ to })
+    });
+    return res.json();
+  },
+
+  async triggerReminderCheck() {
+    const res = await fetch(`${API_BASE}/notifications/check-reminders`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    return res.json();
+  },
+
   // IOT ACCESS CONTROL (HIKVISION DS-K1T342MFX ISAPI & WEBHOOK)
   async validateIoTAccess({ device_id, access_method, credential, device_key, bypass_time_window = false }) {
     const authHeaders = getAuthHeaders();

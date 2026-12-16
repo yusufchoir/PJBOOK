@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, LogIn, UserPlus, Mail, Lock, User, Phone, Sparkles, CheckCircle2, Eye, EyeOff, BookOpen } from 'lucide-react';
+import { ShieldCheck, LogIn, UserPlus, Mail, Lock, User, Phone, Sparkles, CheckCircle2, Eye, EyeOff, BookOpen, MapPin, ExternalLink } from 'lucide-react';
 import ManualBookModal from '../components/ManualBookModal';
 
 export default function LoginPage({ onSuccess }) {
@@ -107,15 +107,20 @@ export default function LoginPage({ onSuccess }) {
   };
 
   return (
-    <div style={{ maxWidth: '440px', margin: '2.5rem auto', width: '100%' }}>
-      <div className="glass-card" style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.25rem',
-        padding: '2.25rem 2rem',
-        borderTop: '4px solid #0f2942',
-        boxShadow: 'var(--shadow-lg)'
-      }}>
+    <div className="login-bg-wrapper">
+      <div className="login-bg-image" aria-hidden="true" />
+      <div className="login-bg-overlay" aria-hidden="true" />
+      <div className="login-brand-corner">
+        <img src="/logo-patrajasa.png" alt="Patra Jasa" />
+      </div>
+      <div className="login-card-container">
+        <div className="glass-card" style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.25rem',
+          padding: '2.25rem 2rem',
+          borderTop: '4px solid #0f2942'
+        }}>
         
         {/* 1. LOGO & 2. TEXT SELAMAT DATANG */}
         <div style={{ textAlign: 'center' }}>
@@ -353,7 +358,6 @@ export default function LoginPage({ onSuccess }) {
                 type="email"
                 required
                 className="form-input"
-                placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -367,7 +371,6 @@ export default function LoginPage({ onSuccess }) {
                   required
                   className="form-input"
                   style={{ paddingRight: '2.75rem' }}
-                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -521,7 +524,28 @@ export default function LoginPage({ onSuccess }) {
           </button>
         </div>
 
+        </div>
       </div>
+      <footer className="login-footer-address">
+        <div className="login-footer-address-main">
+          <span className="login-footer-pin" aria-hidden="true">
+            <MapPin size={14} />
+          </span>
+          <span className="login-footer-text">
+            <strong className="login-footer-label">Alamat Kantor:</strong>{' '}
+            Jl. Medan Merdeka Timur No. 11–13, RT.6/RW.1, Gambir, Kecamatan Gambir, Kota Jakarta Pusat, DKI Jakarta 10110
+          </span>
+        </div>
+        <a
+          href="https://maps.google.com/?q=Jl.+Medan+Merdeka+Timur+No.+11-13,+Gambir,+Jakarta+Pusat+10110"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="login-footer-map-link"
+        >
+          <span>Lihat Peta</span>
+          <ExternalLink size={12} />
+        </a>
+      </footer>
       <ManualBookModal open={manualBookOpen} onClose={() => setManualBookOpen(false)} />
     </div>
   );

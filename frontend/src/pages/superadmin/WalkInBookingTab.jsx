@@ -246,6 +246,28 @@ export default function WalkInBookingTab({
       </div>
 
       <div>
+        <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>
+          EMAIL PELANGGAN (NOTIFIKASI PENGINGAT 15 MENIT)
+        </label>
+        <input
+          type="email"
+          style={{
+            width: '100%',
+            marginTop: '0.3rem',
+            padding: '0.65rem 0.85rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            background: '#f8fafc',
+            color: '#0f172a',
+            fontSize: '0.85rem'
+          }}
+          placeholder="email.pelanggan@domain.com"
+          value={walkInForm.customer_email || ''}
+          onChange={(e) => setWalkInForm(prev => ({ ...prev, customer_email: e.target.value }))}
+        />
+      </div>
+
+      <div>
         <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>PILIH FASILITAS LAPANGAN *</label>
         <select
           style={{

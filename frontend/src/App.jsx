@@ -58,6 +58,10 @@ function MainApp() {
   }
 
   // 5. PORTAL UTAMA CUSTOMER BOOKING (http://localhost:5050)
+  if (!isAuthenticated) {
+    return <LoginPage onSuccess={() => setActivePage('booking')} />;
+  }
+
   return (
     <div className="app-container">
       <Navbar
@@ -68,17 +72,13 @@ function MainApp() {
       />
 
       <main className="main-content">
-        {!isAuthenticated ? (
-          <LoginPage onSuccess={() => setActivePage('booking')} />
-        ) : (
-          <CustomerBookingPage
-            activePage={activePage}
-            setActivePage={setActivePage}
-            selectedCategory={selectedCategory}
-            setSelectedCategory={setSelectedCategory}
-            onOpenIoTSimulator={() => window.open('/access-control', '_blank')}
-          />
-        )}
+        <CustomerBookingPage
+          activePage={activePage}
+          setActivePage={setActivePage}
+          selectedCategory={selectedCategory}
+          setSelectedCategory={setSelectedCategory}
+          onOpenIoTSimulator={() => window.open('/access-control', '_blank')}
+        />
       </main>
     </div>
   );

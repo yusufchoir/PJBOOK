@@ -88,6 +88,7 @@ export default function SuperAdminDashboard() {
   const [walkInForm, setWalkInForm] = useState({
     customer_name: '',
     customer_phone: '',
+    customer_email: '',
     court_id: '',
     booking_date: new Date().toISOString().split('T')[0],
     start_time: `${String(Math.min(21, Math.max(8, new Date().getHours()))).padStart(2, '0')}:00`,

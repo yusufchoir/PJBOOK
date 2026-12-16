@@ -16,6 +16,7 @@ const iotRoutes = require('./routes/iotRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const userRoutes = require('./routes/userRoutes');
 const memberRoutes = require('./routes/memberRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -101,6 +102,7 @@ app.use('/api/iot', iotRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/members', memberRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // API Status endpoint
 app.get('/api/status', (req, res) => {
